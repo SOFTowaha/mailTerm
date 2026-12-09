@@ -36,6 +36,10 @@ it read the search.
 
 ![A search with a misspelt word that still finds the invoice](docs/search.webp)
 
+### Full-screen reader (`mt ui`)
+
+![The reader inside full-screen mode with its key hints](docs/ui-read.webp)
+
     mt                  # newest inbox messages (● = unread)
     mt unread
     mt pat papers       # any other words search; "mt search ..." also works
