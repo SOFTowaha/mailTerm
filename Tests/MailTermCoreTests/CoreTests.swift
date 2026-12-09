@@ -6,3 +6,9 @@ import Testing
     #expect(sanitize("a\u{1B}[2Jb\nc") == "a[2Jb c")
     #expect(sanitize("a\nb", keepNewlines: true) == "a\nb")
 }
+
+@Test func keepsLinksFromHTML() {
+    let html = #"<p><a class=x href="https://a.example/?u=1&amp;v=2"><b>Read</b> more</a> "#
+        + #"<a href="https://a.example/img"><img src=y></a> <a href="javascript:x()">no</a></p>"#
+    #expect(htmlToText(html) == "Read more <https://a.example/?u=1&v=2> no")
+}
