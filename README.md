@@ -57,3 +57,10 @@ It matches keywords, so it will miss some: check before sharing your screen.
 Words can come in any order and match subject, sender and Mail's short preview,
 not the full body. A word that matches nothing is corrected to the closest one.
 Filters are matched by fixed rules (no AI), and `mt` prints how it read them.
+
+## Requirements
+
+macOS 14 or later, the Mail app with your accounts added, and Full Disk Access
+for your terminal app (System Settings > Privacy & Security). Sending and
+replying also need your terminal allowed to control Mail. It makes no network
+requests of its own.
