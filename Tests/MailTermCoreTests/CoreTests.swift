@@ -180,3 +180,12 @@ private func visible(_ text: String) -> String {
     #expect(out.contains("]8;;\(link)\u{1B}\\"))
     #expect(visible(styled(link, width: 80, hyperlinks: false)) == "  " + link)
 }
+
+@Test func readsDraftsBack() throws {
+    let draft = Draft(from: "me@x.org", to: ["a@b.com"], subject: "Hi: there", body: "Line\n\nTwo")
+    #expect(try parseDraft(draft.template) == draft)
+    #expect(try parseDraft("From: work\nTo: Ann <A@B.com>\n\nyo", names: ["work": "me@work.example"])
+            == Draft(from: "me@work.example", to: ["a@b.com"], body: "yo"))
+    #expect(throws: StoreError.self) { try parseDraft("To: nobody\n\nyo") }
+    #expect(throws: StoreError.self) { try parseDraft("To:\n\nyo") }
+}
