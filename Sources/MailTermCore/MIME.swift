@@ -17,3 +17,89 @@ public func emlxMessage(_ data: Data) -> Data? {
     else { return nil }
     return data[data.index(after: newline)...].prefix(count)
 }
+
+func parseHeaders(_ head: String) -> [String: String] {
+    let unfolded = head.replacingOccurrences(of: "\n[ \t]+", with: " ", options: .regularExpression)
+    var headers: [String: String] = [:]
+    for line in unfolded.split(separator: "\n") {
+        guard let colon = line.firstIndex(of: ":") else { continue }
+        let key = line[..<colon].lowercased()
+        if headers[key] == nil {
+            headers[key] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        }
+    }
+    return headers
+}
+
+func parameter(_ name: String, in value: String) -> String? {
+    guard let match = value.range(of: "(^|;)\\s*\(name)\\s*=\\s*(\"[^\"]*\"|[^;]*)",
+                                  options: [.regularExpression, .caseInsensitive])
+    else { return nil }
+    let found = value[match]
+    guard let equals = found.firstIndex(of: "=") else { return nil }
+    return found[found.index(after: equals)...]
+        .trimmingCharacters(in: CharacterSet(charactersIn: " \t\""))
+}
+
+func decodeTransfer(_ body: String, _ encoding: String) -> Data {
+    switch encoding.trimmingCharacters(in: .whitespaces).lowercased() {
+    case "base64":
+        return Data(base64Encoded: body, options: .ignoreUnknownCharacters) ?? Data()
+    case "quoted-printable":
+        return quotedPrintable(body)
+    default:
+        return body.data(using: .isoLatin1) ?? Data()
+    }
+}
+
+func quotedPrintable(_ text: String) -> Data {
+    let bytes = Array(text.data(using: .isoLatin1) ?? Data())
+    var out = Data()
+    var i = 0
+    while i < bytes.count {
+        if bytes[i] == UInt8(ascii: "=") {
+            if i + 1 < bytes.count, bytes[i + 1] == 0x0A { i += 2; continue }
+            if i + 2 < bytes.count,
+               let value = UInt8(String(decoding: bytes[(i + 1)...(i + 2)], as: UTF8.self), radix: 16) {
+                out.append(value)
+                i += 3
+                continue
+            }
+        }
+        out.append(bytes[i])
+        i += 1
+    }
+    return out
+}
+
+func decode(_ data: Data, charset: String?) -> String {
+    if let charset {
+        let cf = CFStringConvertIANACharSetNameToEncoding(charset as CFString)
+        if cf != kCFStringEncodingInvalidId {
+            let encoding = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cf))
+            if let text = String(data: data, encoding: encoding) { return text }
+        }
+    }
+    return String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
+}
+
+/// RFC 2047 encoded words, e.g. =?utf-8?q?caf=C3=A9?=
+func decodeWords(_ text: String) -> String {
+    let pattern = /=\?([^?*]+)(?:\*[^?]*)?\?([bBqQ])\?([^?]*)\?=/
+    var out = ""
+    var rest = Substring(text)
+    var afterWord = false
+    while let match = rest.firstMatch(of: pattern) {
+        let between = rest[..<match.range.lowerBound]
+        // Space between two encoded words is not part of the text.
+        if !(afterWord && between.allSatisfy(\.isWhitespace)) { out += between }
+        let payload = String(match.3)
+        let data = match.2.lowercased() == "b"
+            ? Data(base64Encoded: payload, options: .ignoreUnknownCharacters) ?? Data()
+            : quotedPrintable(payload.replacingOccurrences(of: "_", with: " "))
+        out += decode(data, charset: String(match.1))
+        rest = rest[match.range.upperBound...]
+        afterWord = true
+    }
+    return out + rest
+}
