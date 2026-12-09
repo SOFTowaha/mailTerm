@@ -64,3 +64,14 @@ macOS 14 or later, the Mail app with your accounts added, and Full Disk Access
 for your terminal app (System Settings > Privacy & Security). Sending and
 replying also need your terminal allowed to control Mail. It makes no network
 requests of its own.
+
+## Development
+
+    swift build -c release    # builds .build/release/mt
+    swift test
+
+`MT_MAIL_DIR` and `MT_CONFIG_DIR` point mt at another Mail folder and config
+folder. To redraw the screenshots from the invented mailbox (needs `pyte`,
+Google Chrome and `cwebp`):
+
+    python3 Scripts/screenshots.py .build/release/mt docs
