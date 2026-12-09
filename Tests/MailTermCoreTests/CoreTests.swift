@@ -144,3 +144,11 @@ private func ask(_ text: String, mine: [Badge] = []) -> Search {
     #expect(dataPath(for: 112127) == "Data/2/1/1/Messages")
     #expect(dataPath(for: 42) == "Data/Messages")
 }
+
+@Test func namesBadges() {
+    let found = badges(for: ["ann@work.example", "a.b@gmail.com", "cat@gmail.com"],
+                       custom: customNames("# mine\nCat@gmail.com  side project\n"))
+    #expect(found.map(\.name) == ["work", "gmail·ab", "side project"])
+    #expect(Set(found.map(\.color)).count == 3)
+    #expect(account(of: "imap://ABC/INBOX") == "ABC")
+}
