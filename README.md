@@ -29,6 +29,13 @@ iTerm2) and the badge shows which of your addresses it came to.
 
 ![A message with a coloured header, bullets, a shortened link and a quoted reply](docs/read.webp)
 
+### Search (`mt invioce pdf from dana`)
+
+Words in any order, typos corrected, and plain-English filters. `mt` prints how
+it read the search.
+
+![A search with a misspelt word that still finds the invoice](docs/search.webp)
+
     mt                  # newest inbox messages (● = unread)
     mt unread
     mt pat papers       # any other words search; "mt search ..." also works
