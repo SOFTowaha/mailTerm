@@ -18,6 +18,53 @@ public func emlxMessage(_ data: Data) -> Data? {
     return data[data.index(after: newline)...].prefix(count)
 }
 
+public func parseMessage(_ data: Data) -> Body {
+    let raw = String(data: data, encoding: .isoLatin1) ?? ""
+    var plain: [String] = [], html: [String] = [], attachments: [String] = []
+    walk(raw.replacingOccurrences(of: "\r\n", with: "\n"), depth: 0,
+         plain: &plain, html: &html, attachments: &attachments)
+    var text = plain.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    // Some senders put markup in the plain part.
+    let markup = text.range(of: "<(html|body|div|table|td|span)\\b[^<>]*>",
+                            options: [.regularExpression, .caseInsensitive]) != nil
+    if text.isEmpty || markup {
+        let source = html.isEmpty ? text : html.joined(separator: "\n")
+        text = htmlToText(source)
+    }
+    return Body(text: text, attachments: attachments)
+}
+
+private func walk(_ part: String, depth: Int, plain: inout [String],
+                  html: inout [String], attachments: inout [String]) {
+    let split = part.range(of: "\n\n")
+    let head = String(part[..<(split?.lowerBound ?? part.endIndex)])
+    let body = split.map { String(part[$0.upperBound...]) } ?? ""
+    let headers = parseHeaders(head)
+    let type = headers["content-type"] ?? "text/plain"
+    let kind = type.prefix { $0 != ";" }.trimmingCharacters(in: .whitespaces).lowercased()
+    let disposition = headers["content-disposition"] ?? ""
+    let name = parameter("filename", in: disposition) ?? parameter("name", in: type)
+
+    if kind.hasPrefix("multipart/"), depth < 12, let boundary = parameter("boundary", in: type) {
+        // The first piece is the preamble; "--boundary--" ends the list.
+        for piece in ("\n" + body).components(separatedBy: "\n--" + boundary).dropFirst() {
+            if piece.hasPrefix("--") { break }
+            let start = piece.firstIndex(of: "\n").map { piece.index(after: $0) } ?? piece.endIndex
+            walk(String(piece[start...]), depth: depth + 1,
+                 plain: &plain, html: &html, attachments: &attachments)
+        }
+    } else if disposition.lowercased().hasPrefix("attachment") || !kind.hasPrefix("text/") {
+        if let name { attachments.append(decodeWords(name)) }
+    } else if kind == "text/plain" || kind == "text/html" {
+        let bytes = decodeTransfer(body, headers["content-transfer-encoding"] ?? "")
+        let text = decode(bytes, charset: parameter("charset", in: type))
+            .replacingOccurrences(of: "\r\n", with: "\n")
+        if kind == "text/plain" { plain.append(text) } else { html.append(text) }
+    } else if let name {
+        attachments.append(decodeWords(name))
+    }
+}
+
 func parseHeaders(_ head: String) -> [String: String] {
     let unfolded = head.replacingOccurrences(of: "\n[ \t]+", with: " ", options: .regularExpression)
     var headers: [String: String] = [:]
