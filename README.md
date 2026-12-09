@@ -38,3 +38,9 @@ Set `NO_COLOR` to turn colour off.
 `mt ui` (or `mt ui invoice` to start from a search) shows the list full-screen.
 Click a message or press Enter to read it; `?` lists the keys. In iTerm2, hold
 Option while dragging to select text, because the mouse is in use.
+
+## Theme
+
+`mt theme` creates `~/.config/mailTerm/theme`, listing every colour with its
+default. Remove the `#` from a line and change it. Colours are 0-255 or
+`#rrggbb`.
