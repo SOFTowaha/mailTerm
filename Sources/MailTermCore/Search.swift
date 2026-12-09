@@ -124,3 +124,43 @@ public func understand(_ input: [String], mine: [Badge] = [], now: Date = Date()
     }
     return search
 }
+
+/// Edits (insert, delete, change, swap) between two words, giving up past `limit`.
+func distance(_ a: [UInt8], _ b: [UInt8], limit: Int) -> Int {
+    if abs(a.count - b.count) > limit { return limit + 1 }
+    if a.isEmpty || b.isEmpty { return max(a.count, b.count) }
+    var older = [Int](repeating: 0, count: b.count + 1)
+    var previous = Array(0...b.count)
+    var current = older
+    for i in 1...a.count {
+        current[0] = i
+        var best = i
+        for j in 1...b.count {
+            var value = min(previous[j] + 1, current[j - 1] + 1,
+                            previous[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1))
+            if i > 1, j > 1, a[i - 1] == b[j - 2], a[i - 2] == b[j - 1] {
+                value = min(value, older[j - 2] + 1)
+            }
+            current[j] = value
+            best = min(best, value)
+        }
+        if best > limit { return limit + 1 }
+        (older, previous, current) = (previous, current, older)
+    }
+    return previous[b.count]
+}
+
+/// If `word` appears nowhere in the vocabulary, the closest words that do.
+public func corrections(for word: String, in vocabulary: [String: Int]) -> [String] {
+    let limit = word.count < 4 ? 0 : word.count < 8 ? 1 : 2
+    if limit == 0 || vocabulary.keys.contains(where: { $0.contains(word) }) { return [] }
+    let target = Array(word.utf8)
+    let close = vocabulary.compactMap { entry -> (word: String, edits: Int, uses: Int)? in
+        let edits = distance(target, Array(entry.key.utf8), limit: limit)
+        return edits <= limit ? (entry.key, edits, entry.value) : nil
+    }
+    guard let best = close.map(\.edits).min() else { return [] }
+    return close.filter { $0.edits == best }
+        .sorted { ($1.uses, $0.word) < ($0.uses, $1.word) }
+        .prefix(3).map(\.word)
+}
