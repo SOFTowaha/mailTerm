@@ -51,3 +51,9 @@ Lists mask subjects that look sensitive (passwords, sign-in codes, banking,
 tax, health) as `•••• ••••`. Opening a message shows it, and `--show` unmasks a
 list. Add your own words or senders to `~/.config/mailTerm/hide`, one per line.
 It matches keywords, so it will miss some: check before sharing your screen.
+
+## Search
+
+Words can come in any order and match subject, sender and Mail's short preview,
+not the full body. A word that matches nothing is corrected to the closest one.
+Filters are matched by fixed rules (no AI), and `mt` prints how it read them.
