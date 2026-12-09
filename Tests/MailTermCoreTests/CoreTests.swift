@@ -189,3 +189,17 @@ private func visible(_ text: String) -> String {
     #expect(throws: StoreError.self) { try parseDraft("To: nobody\n\nyo") }
     #expect(throws: StoreError.self) { try parseDraft("To:\n\nyo") }
 }
+
+@Test func addressesReplies() {
+    let message = Message(id: 1, date: Date(), from: "Ann", address: "ann@x.org", subject: "Plan",
+                          read: true, summary: "", mailbox: "", to: "me@x.org")
+    let headers = ["to": "Me <me@x.org>, bo@x.org", "cc": "cy@x.org"]
+    let one = replyDraft(to: message, headers: headers, text: "hi\n> old", all: false, mine: ["me@x.org"])
+    #expect(one.to == ["ann@x.org"])
+    #expect(one.cc.isEmpty)
+    #expect(one.from == "me@x.org")
+    #expect(one.subject == "Re: Plan")
+    #expect(one.body.hasSuffix("> hi\n>> old"))
+    let every = replyDraft(to: message, headers: headers, text: "", all: true, mine: ["me@x.org"])
+    #expect(every.cc == ["bo@x.org", "cy@x.org"])
+}
