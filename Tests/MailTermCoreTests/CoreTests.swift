@@ -21,3 +21,35 @@ import Testing
 @Test func decodesEncodedWords() {
     #expect(decodeWords("=?utf-8?q?caf=C3=A9?= =?utf-8?b?IG9r?=.pdf") == "café ok.pdf")
 }
+
+private func parse(_ text: String) -> Body { parseMessage(Data(text.utf8)) }
+
+@Test func prefersPlainTextAndNamesAttachments() {
+    let body = parse("""
+        Content-Type: multipart/mixed; boundary="a"
+
+        preamble
+        --a
+        Content-Type: multipart/alternative;
+         boundary=b
+
+        --b
+        Content-Type: text/plain; charset=utf-8
+        Content-Transfer-Encoding: quoted-printable
+
+        caf=C3=A9 au=
+         lait
+        --b
+        Content-Type: text/html
+
+        <p>html</p>
+        --b--
+        --a
+        Content-Type: application/pdf
+        Content-Disposition: attachment; filename="notes.pdf"
+
+        xxxx
+        --a--
+        """)
+    #expect(body == Body(text: "café au lait", attachments: ["notes.pdf"]))
+}
