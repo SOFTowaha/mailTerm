@@ -22,6 +22,13 @@ are masked.
 
 ![The inbox as a list with coloured badges and masked subjects](docs/list.webp)
 
+### Reading (`mt 20427`)
+
+Replies are quoted in colour, long links shrink to their site (click to open in
+iTerm2) and the badge shows which of your addresses it came to.
+
+![A message with a coloured header, bullets, a shortened link and a quoted reply](docs/read.webp)
+
     mt                  # newest inbox messages (● = unread)
     mt unread
     mt pat papers       # any other words search; "mt search ..." also works
