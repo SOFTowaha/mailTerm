@@ -77,3 +77,18 @@ private func parse(_ text: String) -> Body { parseMessage(Data(text.utf8)) }
         """)
     #expect(body.text == "clean")
 }
+
+@Test func readsThemes() {
+    let theme = Theme("# comment\nid #ff8800\nlink bold underline 75\nbadge-style text\nid2 5\ndate-old 999\n")
+    #expect(theme["id"] == "38;2;255;136;0")
+    #expect(theme["link"] == "1;4;38;5;75")
+    #expect(theme["date-old"] == "38;5;244")
+    #expect(theme.badge("5;24") == "38;5;24")
+    #expect(theme.problems == ["id2 5", "date-old 999"])
+    #expect(Theme(Theme.template).problems.isEmpty)
+    // Every default must itself be accepted.
+    let all = Theme.template.replacing(/(?m)^# (?=[a-z-]+ )/, with: "")
+        .split(separator: "\n").filter { line in Theme.defaults.contains { line.hasPrefix($0.0 + " ") } }
+    #expect(all.count == Theme.defaults.count)
+    #expect(Theme(all.joined(separator: "\n")).problems.isEmpty)
+}
