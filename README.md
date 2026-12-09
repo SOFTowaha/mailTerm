@@ -9,6 +9,19 @@ what the Mail app has already downloaded.
 
 ![Full-screen mode: your inbox with a coloured badge for the address each message was sent to](docs/cover.webp)
 
+## Screenshots
+
+All messages shown are invented. They are drawn from a made-up mailbox
+(`Scripts/demo_mail.py`), not from a real one.
+
+### The list (`mt`)
+
+Unread messages are bold with a dot. Each has a badge for the address it was
+sent to, and sensitive subjects (a payslip, a sign-in code, a bank statement)
+are masked.
+
+![The inbox as a list with coloured badges and masked subjects](docs/list.webp)
+
     mt                  # newest inbox messages (● = unread)
     mt unread
     mt pat papers       # any other words search; "mt search ..." also works
