@@ -92,3 +92,27 @@ private func parse(_ text: String) -> Body { parseMessage(Data(text.utf8)) }
     #expect(all.count == Theme.defaults.count)
     #expect(Theme(all.joined(separator: "\n")).problems.isEmpty)
 }
+
+private var utc: Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    return calendar
+}
+
+private func on(_ year: Int, _ month: Int, _ day: Int = 1) -> Date {
+    utc.date(from: DateComponents(year: year, month: month, day: day))!
+}
+
+private func ask(_ text: String, mine: [Badge] = []) -> Search {
+    understand([text], mine: mine, now: on(2026, 12, 8), calendar: utc)
+}
+
+@Test func understandsSentences() {
+    let search = ask("show me unread PDFs from Alex about the thesis last month")
+    #expect(search.unread == true)
+    #expect(search.attachment == "pdf")
+    #expect(search.from == ["alex"])
+    #expect(search.words == ["thesis"])
+    #expect(search.since == on(2026, 11))
+    #expect(search.before == on(2026, 12))
+}
