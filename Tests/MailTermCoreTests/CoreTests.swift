@@ -125,3 +125,9 @@ private func ask(_ text: String, mine: [Badge] = []) -> Search {
     #expect(ask("you may enter").since == nil)
     #expect(ask("before 2025").before == on(2025, 1))
 }
+
+@Test func understandsYourAddresses() {
+    let mine = badges(for: ["ann@work.example", "ann@home.example"])
+    #expect(ask("to work", mine: mine).to == ["ann@work.example"])
+    #expect(ask("welcome to canada", mine: mine).words == ["welcome", "canada"])
+}
