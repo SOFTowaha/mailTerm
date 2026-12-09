@@ -32,3 +32,9 @@ Set `NO_COLOR` to turn colour off.
 - Needs Full Disk Access for your terminal app.
 - Reads `~/Library/Mail/V10`, an undocumented format that a macOS update may change.
 - New mail appears only while Mail is fetching it.
+
+## Interactive mode
+
+`mt ui` (or `mt ui invoice` to start from a search) shows the list full-screen.
+Click a message or press Enter to read it; `?` lists the keys. In iTerm2, hold
+Option while dragging to select text, because the mouse is in use.
