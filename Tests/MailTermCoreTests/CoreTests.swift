@@ -131,3 +131,11 @@ private func ask(_ text: String, mine: [Badge] = []) -> Search {
     #expect(ask("to work", mine: mine).to == ["ann@work.example"])
     #expect(ask("welcome to canada", mine: mine).words == ["welcome", "canada"])
 }
+
+@Test func correctsTypos() {
+    let vocabulary = ["invoice": 5, "invite": 2, "amazon": 9]
+    #expect(corrections(for: "invioce", in: vocabulary) == ["invoice"])
+    #expect(corrections(for: "amazn", in: vocabulary) == ["amazon"])
+    #expect(corrections(for: "invo", in: vocabulary).isEmpty)
+    #expect(corrections(for: "zzzzzz", in: vocabulary).isEmpty)
+}
