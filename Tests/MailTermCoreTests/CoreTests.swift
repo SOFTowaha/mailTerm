@@ -17,3 +17,7 @@ import Testing
     #expect(emlxMessage(Data("5     \nhello<?xml".utf8)) == Data("hello".utf8))
     #expect(emlxMessage(Data("nonsense".utf8)) == nil)
 }
+
+@Test func decodesEncodedWords() {
+    #expect(decodeWords("=?utf-8?q?caf=C3=A9?= =?utf-8?b?IG9r?=.pdf") == "café ok.pdf")
+}
