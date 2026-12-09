@@ -20,3 +20,15 @@ what the Mail app has already downloaded.
     mt reply 12345      # --all to include everyone
     mt send ann@example.com --from mun
     mt -n 50 --json
+
+Each message has a coloured badge for the address it was sent to. To rename
+one, add a line such as `me@example.com work` to `~/.config/mailTerm/badges`.
+Set `NO_COLOR` to turn colour off.
+
+- Reading a message here does not mark it read.
+- `send` and `reply` open your editor, then Mail does the sending. Nothing goes
+  out until you type `send`; `d` opens it as a draft in Mail instead. Mail must
+  be allowed to be controlled by your terminal. No attachments yet.
+- Needs Full Disk Access for your terminal app.
+- Reads `~/Library/Mail/V10`, an undocumented format that a macOS update may change.
+- New mail appears only while Mail is fetching it.
