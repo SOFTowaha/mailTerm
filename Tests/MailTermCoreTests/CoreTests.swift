@@ -152,3 +152,13 @@ private func ask(_ text: String, mine: [Badge] = []) -> Search {
     #expect(Set(found.map(\.color)).count == 3)
     #expect(account(of: "imap://ABC/INBOX") == "ABC")
 }
+
+@Test func masksSensitiveSubjects() {
+    for subject in ["Your verification code", "123456 is your code", "Reset your passwords",
+                    "Your March statement is ready", "Test results"] {
+        #expect(isSensitive(subject: subject, sender: ""), "\(subject)")
+    }
+    #expect(!isSensitive(subject: "Syntax highlighting on the riverbank", sender: ""))
+    #expect(isSensitive(subject: "Hello", sender: "x@clinic.example", extra: hiddenWords("# mine\nclinic\n")))
+    #expect(mask("PIN 42 ok") == "••• •• ••")
+}
