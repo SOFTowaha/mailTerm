@@ -116,3 +116,12 @@ private func ask(_ text: String, mine: [Badge] = []) -> Search {
     #expect(search.since == on(2026, 11))
     #expect(search.before == on(2026, 12))
 }
+
+@Test func understandsDates() {
+    #expect(ask("from last 3 days").since == on(2026, 12, 5))
+    #expect(ask("from last 3 days").from.isEmpty)
+    #expect(ask("since september").since == on(2026, 9))
+    #expect(ask("in may").since == on(2026, 5))
+    #expect(ask("you may enter").since == nil)
+    #expect(ask("before 2025").before == on(2025, 1))
+}
