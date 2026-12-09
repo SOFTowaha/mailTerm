@@ -12,3 +12,8 @@ import Testing
         + #"<a href="https://a.example/img"><img src=y></a> <a href="javascript:x()">no</a></p>"#
     #expect(htmlToText(html) == "Read more <https://a.example/?u=1&v=2> no")
 }
+
+@Test func emlxStopsAtTheByteCount() {
+    #expect(emlxMessage(Data("5     \nhello<?xml".utf8)) == Data("hello".utf8))
+    #expect(emlxMessage(Data("nonsense".utf8)) == nil)
+}
