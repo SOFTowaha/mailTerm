@@ -1,4 +1,338 @@
+import Foundation
+import MailTermCore
+
+let usage = """
+usage: mt [command] [options]
+
+  inbox           newest messages in your inboxes (default)
+  unread          unread inbox messages
+  ui              interactive: arrows or clicks to pick, Enter to read, ? for keys
+  WORDS           search (or: search WORDS): words in any order, typos allowed, plus plain-English filters:
+                    from NAME, to BADGE, unread, flagged, pdf, with attachment,
+                    today, last week, last 3 months, in november, since 2025
+  ID              show one message (or: read ID); does not mark it read
+  open ID         show the message in the Mail app
+  reply ID        answer a message; --all copies in the other recipients
+  send [ADDRESS]  write a new message; --from BADGE picks your address
+  theme           create and show the path of the colour theme file
+  accounts        your addresses and their badges
+  help            show this text
+  --version       show the version
+
+  -n N            how many to list (default 25)
+  --json          machine-readable list
+  --show          do not mask sensitive subjects (passwords, codes, money, health)
+
+Rename badges in ~/.config/mailTerm/badges, one "address name" per line.
+Mask more by adding words to ~/.config/mailTerm/hide, one per line.
+"""
+
+func fail(_ message: String, code: Int32) -> Never {
+    FileHandle.standardError.write(Data("mt: \(message)\n".utf8))
+    exit(code)
+}
+
+let interactive = isatty(STDOUT_FILENO) == 1
+let color = interactive && ProcessInfo.processInfo.environment["NO_COLOR"] == nil
+
+let environment = ProcessInfo.processInfo.environment
+// MT_CONFIG_DIR and MT_MAIL_DIR point mt somewhere else, for screenshots and tests.
+let configFolder = environment["MT_CONFIG_DIR"].map { URL(fileURLWithPath: $0) }
+    ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/mailTerm")
+let theme = Theme((try? String(contentsOf: configFolder.appendingPathComponent("theme"), encoding: .utf8)) ?? "")
+
+func style(_ text: String, _ code: String) -> String {
+    color && !code.isEmpty ? "\u{1B}[\(code)m\(text)\u{1B}[0m" : text
+}
+
+func width() -> Int {
+    var size = winsize()
+    return ioctl(STDOUT_FILENO, UInt(TIOCGWINSZ), &size) == 0 && size.ws_col > 0 ? Int(size.ws_col) : 100
+}
+
+func day(_ date: Date) -> String {
+    let formatter = DateFormatter()
+    let calendar = Calendar.current
+    formatter.dateFormat = calendar.isDateInToday(date) ? "HH:mm"
+        : calendar.isDate(date, equalTo: Date(), toGranularity: .year) ? "MMM d" : "yyyy-MM"
+    return formatter.string(from: date)
+}
+
+/// A coloured label, padded to `width` columns outside the colour.
+func tag(_ badge: Badge?, _ width: Int) -> String {
+    guard let badge else { return String(repeating: " ", count: width) }
+    let name = fit(sanitize(badge.name), min(badge.name.count, width - 2))
+    let padding = String(repeating: " ", count: max(0, width - name.count - 2))
+    return (color ? style(" \(name) ", theme.badge(badge.color)) : "[\(name)]") + padding
+}
+
+/// The same sender always gets the same colour.
+func senderColor(_ address: String) -> String {
+    let colors = theme.list("senders")
+    return "38;" + colors[address.lowercased().utf8.reduce(0) { ($0 &* 31 &+ Int($1)) % 100_003 } % colors.count]
+}
+
+/// Brighter for newer mail.
+func dateColor(_ date: Date) -> String {
+    let age = Date().timeIntervalSince(date)
+    return theme[Calendar.current.isDateInToday(date) ? "date-today"
+                 : age < 7 * 86400 ? "date-week" : age < 31 * 86400 ? "date-month" : "date-old"]
+}
+
+func subjectText(_ subject: String, read: Bool) -> String {
+    let base = theme[read ? "subject-read" : "subject-unread"]
+    if subject.contains("•"), subject.allSatisfy({ "• …".contains($0) }) {
+        return style(subject, theme["subject-hidden"])
+    }
+    // Re: and Fwd: stand apart from the subject itself.
+    if let prefix = subject.prefixMatch(of: /(?i)(re|fwd?): */) {
+        return style(String(prefix.0), theme["subject-reply"])
+            + style(String(subject[prefix.range.upperBound...]), base)
+    }
+    return style(subject, base)
+}
+
+func list(_ messages: [Message], _ badges: [String: Badge]) {
+    if messages.isEmpty { return print("No messages.") }
+    let (idWidth, fromWidth, subjectWidth) = listWidths(messages)
+    let unreadCount = messages.filter { !$0.read }.count
+    if interactive {
+        print(style("✉ \(messages.count) \(messages.count == 1 ? "message" : "messages")", theme["header"])
+              + (unreadCount > 0 ? style("  ● \(unreadCount) unread", theme["header-unread"]) : ""))
+    }
+    for message in messages {
+        print(row(message, badges, idWidth: idWidth, fromWidth: fromWidth, subjectWidth: subjectWidth))
+    }
+}
+
+/// One line of a list.
+func row(_ message: Message, _ badges: [String: Badge], idWidth: Int, fromWidth: Int,
+         subjectWidth: Int) -> String {
+    let from = sanitize(message.from.isEmpty ? message.address : message.from)
+    let weight = message.read ? "" : "1;"
+    let badge = badges[message.to].map {
+        style(fit(sanitize($0.code), 5), theme.badge($0.color))
+    } ?? "     "
+    return [
+        (message.read ? " " : style("●", theme["unread-dot"])) + style(fit(String(message.id), idWidth), theme["id"]),
+        style(fit(day(message.date), 7), dateColor(message.date)),
+        badge,
+        style(fit(from, fromWidth), weight + senderColor(message.address)),
+        subjectText(fit(sanitize(message.subject), subjectWidth).trimmingCharacters(in: .whitespaces),
+                    read: message.read),
+    ].joined(separator: " ")
+}
+
+func listWidths(_ messages: [Message]) -> (id: Int, from: Int, subject: Int) {
+    let idWidth = messages.map { String($0.id).count }.max() ?? 6
+    let fromWidth = min(18, max(10, width() / 6))
+    return (idWidth, fromWidth, max(20, width() - idWidth - fromWidth - 18))
+}
+
+func show(_ message: Message, _ body: Body?, _ badge: Badge?) {
+    print(readerLines(message, body, badge, columns: max(30, min(width() - 4, 88))).joined(separator: "\n"))
+}
+
+/// A message laid out for reading, one string per line.
+func readerLines(_ message: Message, _ body: Body?, _ badge: Badge?, columns: Int) -> [String] {
+    let text = body.map { $0.text.isEmpty ? message.summary : $0.text } ?? message.summary
+    let clean = sanitize(text, keepNewlines: true)
+    let accent = theme.accent(badge)
+    var out: [String] = [""]
+    // Piped output stays plain, with lines left as they came.
+    func head(_ line: String) { out.append((color ? style("▌", accent) + " " : "") + line) }
+    func field(_ name: String, _ value: String) { head(style(fit(name, 6), accent) + value) }
+
+    head(style(sanitize(message.subject), theme["read-subject"]))
+    let name = sanitize(message.from)
+    field("From", (name.isEmpty ? "" : style(name, "1;" + senderColor(message.address)) + " ")
+          + style("<\(sanitize(message.address))>", theme["secondary"]))
+    if let badge { field("To", tag(badge, badge.name.count + 2) + " " + style(sanitize(badge.address), theme["secondary"])) }
+    field("Date", style(message.date.formatted(date: .complete, time: .shortened), theme["read-date"]))
+    for (index, file) in (body?.attachments ?? []).enumerated() {
+        field(index == 0 ? "Files" : "", style("◆ ", accent) + sanitize(file))
+    }
+    out.append(style(String(repeating: "─", count: columns + 2), accent))
+    out.append("")
+    if color {
+        let links = ["iTerm.app", "WezTerm", "ghostty", "vscode"]
+            .contains(ProcessInfo.processInfo.environment["TERM_PROGRAM"] ?? "")
+        out += styled(clean, width: columns, hyperlinks: links, theme: theme)
+            .split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+    } else {
+        out.append(clean)
+    }
+    if body?.text.isEmpty ?? true {
+        out.append(style("\n  (Full text not downloaded. Open it once in Mail to fetch it.)", theme["quoted-text"]))
+    }
+    out.append("")
+    return out
+}
+
+/// A reply to `message`, from the address that received it unless told otherwise.
+func makeReply(_ message: Message, store: Store, all: Bool, from: String?, names: [String: String]) -> Draft {
+    var draft = replyDraft(to: message, headers: store.headers(of: message),
+                           text: store.body(of: message).map(\.text) ?? message.summary,
+                           all: all, mine: store.identities.all)
+    if let from { draft.from = names[from] ?? from }
+    return draft
+}
+
+/// Commands and options picked out in the help text.
+func colored(_ help: String) -> String {
+    help.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+        if line.hasPrefix("usage:") { return style(String(line), theme["label"]) }
+        guard let match = line.prefixMatch(of: /\ \ (\S+(?: [A-Z.\[\]]+)?)( {2,})/) else { return String(line) }
+        return "  " + style(String(match.1), theme["command"]) + match.2 + line[match.range.upperBound...]
+    }.joined(separator: "\n")
+}
+
+/// How a search was understood.
+func describe(_ search: Search) -> String {
+    func date(_ value: Date) -> String { value.formatted(date: .abbreviated, time: .omitted) }
+    var parts: [String] = []
+    if !search.words.isEmpty { parts.append("words " + search.words.joined(separator: " ")) }
+    if !search.from.isEmpty { parts.append("from " + search.from.joined(separator: " ")) }
+    if !search.to.isEmpty { parts.append("to " + search.to.joined(separator: ", ")) }
+    if let since = search.since { parts.append("since " + date(since)) }
+    if let before = search.before { parts.append("before " + date(before)) }
+    if let unread = search.unread { parts.append(unread ? "unread" : "read") }
+    if search.flagged { parts.append("flagged") }
+    if let type = search.attachment { parts.append(type.isEmpty ? "has attachment" : "has .\(type)") }
+    return parts.isEmpty ? "everything" : parts.joined(separator: " · ")
+}
+
 @main
 struct MailTerm {
-    static func main() { print("mt 0.1.0 (mailTerm)") }
+    static func main() {
+        var arguments = Array(CommandLine.arguments.dropFirst())
+        var query = Query()
+        var json = false
+        var reveal = false
+        var replyAll = false
+        var sender: String?
+        var words: [String] = []
+        while !arguments.isEmpty {
+            let argument = arguments.removeFirst()
+            switch argument {
+            case "-h", "--help", "help": return print(colored(usage))
+            case "--version": return print("mt \(appVersion) (mailTerm)")
+            case "--json": json = true
+            case "--show": reveal = true
+            case "--all": replyAll = true
+            case "--from":
+                guard !arguments.isEmpty else { fail("--from needs a badge or address", code: 64) }
+                sender = arguments.removeFirst().lowercased()
+            case "-n":
+                guard !arguments.isEmpty, let n = Int(arguments.removeFirst()), n > 0 else {
+                    fail("-n needs a positive number", code: 64)
+                }
+                query.limit = n
+            default: words.append(argument)
+            }
+        }
+        var command = words.isEmpty ? "inbox" : words.removeFirst()
+        // "mt 112125" means "mt read 112125".
+        if words.isEmpty, Int(command) != nil {
+            words = [command]
+            command = "read"
+        }
+
+        let root = environment["MT_MAIL_DIR"].map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Mail/V10")
+        for line in theme.problems {
+            FileHandle.standardError.write(Data("mt: theme line ignored: \(sanitize(line))\n".utf8))
+        }
+        if command == "theme", words.isEmpty {
+            let file = configFolder.appendingPathComponent("theme")
+            if !FileManager.default.fileExists(atPath: file.path) {
+                do {
+                    try FileManager.default.createDirectory(at: configFolder, withIntermediateDirectories: true)
+                    try Theme.template.write(to: file, atomically: true, encoding: .utf8)
+                } catch { fail("cannot create the theme file: \(error.localizedDescription)", code: 73) }
+            }
+            return print(file.path)
+        }
+        do {
+            let store = try Store(root: root)
+            let config = configFolder.appendingPathComponent("badges")
+            let all = badges(for: store.identities.all,
+                             custom: customNames((try? String(contentsOf: config, encoding: .utf8)) ?? ""),
+                             theme: theme)
+            let byAddress = Dictionary(uniqueKeysWithValues: all.map { ($0.address, $0) })
+            let names = Dictionary(all.map { ($0.name.lowercased(), $0.address) }, uniquingKeysWith: { a, _ in a })
+            let extra = hiddenWords((try? String(
+                contentsOf: configFolder.appendingPathComponent("hide"),
+                encoding: .utf8)) ?? "")
+            switch command {
+            case "ui":
+                guard interactive, isatty(STDIN_FILENO) == 1 else { fail("ui needs a terminal", code: 64) }
+                if !words.isEmpty { query.search = understand(words, mine: all) }
+                var screen = Interface(store: store, badges: byAddress, all: all, names: names,
+                                       extra: extra, reveal: reveal, query: query)
+                return try screen.run()
+            case "inbox" where words.isEmpty, "unread" where words.isEmpty:
+                query.unreadOnly = command == "unread"
+            case "accounts":
+                let tagWidth = (all.map(\.name.count).max() ?? 0) + 2
+                for badge in all {
+                    print("\(style(fit(badge.code, 5), theme.badge(badge.color)))  "
+                          + "\(tag(badge, tagWidth))  \(sanitize(badge.address))")
+                }
+                return
+            case "open" where words.count == 1 && Int(words[0]) != nil:
+                let id = Int(words[0])!
+                guard let message = try store.message(id: id) else { fail("no message \(id)", code: 66) }
+                _ = try deliver(Draft(), replyingTo: message, mode: "open")
+                return
+            case "reply":
+                guard words.count == 1, let id = Int(words[0]) else {
+                    fail("reply needs one message ID", code: 64)
+                }
+                guard let message = try store.message(id: id) else { fail("no message \(id)", code: 66) }
+                let draft = makeReply(message, store: store, all: replyAll, from: sender, names: names)
+                return try compose(draft, replyingTo: message, names: names)
+            case "send":
+                let from = sender.map { names[$0] ?? $0 } ?? store.identities.all.first ?? ""
+                return try compose(Draft(from: from, to: words), replyingTo: nil, names: names)
+            case "search":
+                guard !words.isEmpty else { fail("search needs words", code: 64) }
+                query.search = understand(words, mine: all)
+            case "read":
+                guard words.count == 1, let id = Int(words[0]) else {
+                    fail("read needs one message ID", code: 64)
+                }
+                guard let message = try store.message(id: id) else { fail("no message \(id)", code: 66) }
+                return show(message, store.body(of: message), byAddress[message.to])
+            default:
+                // Anything else is a search: "mt pat papers", "mt unread github".
+                if command.hasPrefix("-") {
+                    fail("unknown option: \(sanitize(command))\n\(usage)", code: 64)
+                }
+                query.search = understand([command] + words, mine: all)
+            }
+            let results = try store.messages(query)
+            let messages = reveal ? results.messages : results.messages.map { hidden($0, extra: extra) }
+            // Notes go to stderr so piped and JSON output stay clean.
+            func note(_ text: String) {
+                FileHandle.standardError.write(Data((style(sanitize(text), theme["secondary"]) + "\n").utf8))
+            }
+            if let search = query.search { note("Searching: " + describe(search)) }
+            for (word, close) in results.corrected {
+                note("Also matching \(close.joined(separator: ", ")) for \"\(word)\"")
+            }
+            if results.partial { note("Nothing has every word; showing matches for any.") }
+            if json {
+                let encoder = JSONEncoder()
+                encoder.dateEncodingStrategy = .iso8601
+                print(String(decoding: try encoder.encode(messages), as: UTF8.self))
+            } else {
+                list(messages, byAddress)
+            }
+        } catch let error as StoreError {
+            fail(error.message, code: 70)
+        } catch {
+            fail("\(error)", code: 70)
+        }
+    }
 }
