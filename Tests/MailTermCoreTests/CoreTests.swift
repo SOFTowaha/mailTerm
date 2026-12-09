@@ -53,3 +53,10 @@ private func parse(_ text: String) -> Body { parseMessage(Data(text.utf8)) }
         """)
     #expect(body == Body(text: "café au lait", attachments: ["notes.pdf"]))
 }
+
+@Test func fallsBackToHTML() {
+    let html = Data("<style>p{}</style><p>Fish &amp; chips&#33;</p><div>Bye</div>".utf8)
+    let body = parse("Content-Type: text/html\nContent-Transfer-Encoding: base64\n\n"
+                     + html.base64EncodedString())
+    #expect(body.text == "Fish & chips!\nBye")
+}
