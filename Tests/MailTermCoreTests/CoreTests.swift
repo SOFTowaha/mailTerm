@@ -172,3 +172,11 @@ private func visible(_ text: String) -> String {
                              width: 22, hyperlinks: false))
     #expect(out == "  one two three four\n  five six seven\n  \n  ▎▎ deep\n  • item")
 }
+
+@Test func shortensLongLinksButKeepsTheAddress() {
+    let link = "https://example.com/track/abcdefghijklmnopqrstuvwxyz0123456789"
+    let out = styled("see <\(link)>.", width: 80, hyperlinks: true)
+    #expect(visible(out) == "  see example.com/… ↗.")
+    #expect(out.contains("]8;;\(link)\u{1B}\\"))
+    #expect(visible(styled(link, width: 80, hyperlinks: false)) == "  " + link)
+}
