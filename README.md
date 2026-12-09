@@ -44,3 +44,10 @@ Option while dragging to select text, because the mouse is in use.
 `mt theme` creates `~/.config/mailTerm/theme`, listing every colour with its
 default. Remove the `#` from a line and change it. Colours are 0-255 or
 `#rrggbb`.
+
+## Hidden subjects
+
+Lists mask subjects that look sensitive (passwords, sign-in codes, banking,
+tax, health) as `•••• ••••`. Opening a message shows it, and `--show` unmasks a
+list. Add your own words or senders to `~/.config/mailTerm/hide`, one per line.
+It matches keywords, so it will miss some: check before sharing your screen.
