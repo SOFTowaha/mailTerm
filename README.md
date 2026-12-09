@@ -7,6 +7,8 @@ what the Mail app has already downloaded.
     mt                    # your inbox
     mt ui                 # full-screen: click or press Enter to read
 
+![Full-screen mode: your inbox with a coloured badge for the address each message was sent to](docs/cover.webp)
+
     mt                  # newest inbox messages (● = unread)
     mt unread
     mt pat papers       # any other words search; "mt search ..." also works
