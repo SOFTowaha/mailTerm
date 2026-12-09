@@ -2,27 +2,12 @@ import Foundation
 import Testing
 @testable import MailTermCore
 
-@Test func stripsEscapeSequences() {
-    #expect(sanitize("a\u{1B}[2Jb\nc") == "a[2Jb c")
-    #expect(sanitize("a\nb", keepNewlines: true) == "a\nb")
-}
-
-@Test func keepsLinksFromHTML() {
-    let html = #"<p><a class=x href="https://a.example/?u=1&amp;v=2"><b>Read</b> more</a> "#
-        + #"<a href="https://a.example/img"><img src=y></a> <a href="javascript:x()">no</a></p>"#
-    #expect(htmlToText(html) == "Read more <https://a.example/?u=1&v=2> no")
-}
+private func parse(_ text: String) -> Body { parseMessage(Data(text.utf8)) }
 
 @Test func emlxStopsAtTheByteCount() {
     #expect(emlxMessage(Data("5     \nhello<?xml".utf8)) == Data("hello".utf8))
     #expect(emlxMessage(Data("nonsense".utf8)) == nil)
 }
-
-@Test func decodesEncodedWords() {
-    #expect(decodeWords("=?utf-8?q?caf=C3=A9?= =?utf-8?b?IG9r?=.pdf") == "café ok.pdf")
-}
-
-private func parse(_ text: String) -> Body { parseMessage(Data(text.utf8)) }
 
 @Test func prefersPlainTextAndNamesAttachments() {
     let body = parse("""
@@ -61,6 +46,20 @@ private func parse(_ text: String) -> Body { parseMessage(Data(text.utf8)) }
     #expect(body.text == "Fish & chips!\nBye")
 }
 
+@Test func decodesEncodedWords() {
+    #expect(decodeWords("=?utf-8?q?caf=C3=A9?= =?utf-8?b?IG9r?=.pdf") == "café ok.pdf")
+}
+
+@Test func stripsEscapeSequences() {
+    #expect(sanitize("a\u{1B}[2Jb\nc") == "a[2Jb c")
+    #expect(sanitize("a\nb", keepNewlines: true) == "a\nb")
+}
+
+@Test func findsMessageFolders() {
+    #expect(dataPath(for: 112127) == "Data/2/1/1/Messages")
+    #expect(dataPath(for: 42) == "Data/Messages")
+}
+
 @Test func ignoresMarkupInThePlainPart() {
     let body = parse("""
         Content-Type: multipart/alternative; boundary=a
@@ -78,19 +77,12 @@ private func parse(_ text: String) -> Body { parseMessage(Data(text.utf8)) }
     #expect(body.text == "clean")
 }
 
-@Test func readsThemes() {
-    let theme = Theme("# comment\nid #ff8800\nlink bold underline 75\nbadge-style text\nid2 5\ndate-old 999\n")
-    #expect(theme["id"] == "38;2;255;136;0")
-    #expect(theme["link"] == "1;4;38;5;75")
-    #expect(theme["date-old"] == "38;5;244")
-    #expect(theme.badge("5;24") == "38;5;24")
-    #expect(theme.problems == ["id2 5", "date-old 999"])
-    #expect(Theme(Theme.template).problems.isEmpty)
-    // Every default must itself be accepted.
-    let all = Theme.template.replacing(/(?m)^# (?=[a-z-]+ )/, with: "")
-        .split(separator: "\n").filter { line in Theme.defaults.contains { line.hasPrefix($0.0 + " ") } }
-    #expect(all.count == Theme.defaults.count)
-    #expect(Theme(all.joined(separator: "\n")).problems.isEmpty)
+@Test func namesBadges() {
+    let found = badges(for: ["ann@work.example", "a.b@gmail.com", "cat@gmail.com"],
+                       custom: customNames("# mine\nCat@gmail.com  side project\n"))
+    #expect(found.map(\.name) == ["work", "gmail·ab", "side project"])
+    #expect(Set(found.map(\.color)).count == 3)
+    #expect(account(of: "imap://ABC/INBOX") == "ABC")
 }
 
 private var utc: Calendar {
@@ -98,11 +90,9 @@ private var utc: Calendar {
     calendar.timeZone = TimeZone(identifier: "UTC")!
     return calendar
 }
-
 private func on(_ year: Int, _ month: Int, _ day: Int = 1) -> Date {
     utc.date(from: DateComponents(year: year, month: month, day: day))!
 }
-
 private func ask(_ text: String, mine: [Badge] = []) -> Search {
     understand([text], mine: mine, now: on(2026, 12, 8), calendar: utc)
 }
@@ -140,29 +130,6 @@ private func ask(_ text: String, mine: [Badge] = []) -> Search {
     #expect(corrections(for: "zzzzzz", in: vocabulary).isEmpty)
 }
 
-@Test func findsMessageFolders() {
-    #expect(dataPath(for: 112127) == "Data/2/1/1/Messages")
-    #expect(dataPath(for: 42) == "Data/Messages")
-}
-
-@Test func namesBadges() {
-    let found = badges(for: ["ann@work.example", "a.b@gmail.com", "cat@gmail.com"],
-                       custom: customNames("# mine\nCat@gmail.com  side project\n"))
-    #expect(found.map(\.name) == ["work", "gmail·ab", "side project"])
-    #expect(Set(found.map(\.color)).count == 3)
-    #expect(account(of: "imap://ABC/INBOX") == "ABC")
-}
-
-@Test func masksSensitiveSubjects() {
-    for subject in ["Your verification code", "123456 is your code", "Reset your passwords",
-                    "Your March statement is ready", "Test results"] {
-        #expect(isSensitive(subject: subject, sender: ""), "\(subject)")
-    }
-    #expect(!isSensitive(subject: "Syntax highlighting on the riverbank", sender: ""))
-    #expect(isSensitive(subject: "Hello", sender: "x@clinic.example", extra: hiddenWords("# mine\nclinic\n")))
-    #expect(mask("PIN 42 ok") == "••• •• ••")
-}
-
 private func visible(_ text: String) -> String {
     text.replacing(/\u{1B}\]8;;[^\u{1B}]*\u{1B}\\|\u{1B}\[[0-9;]*m/, with: "")
 }
@@ -179,6 +146,22 @@ private func visible(_ text: String) -> String {
     #expect(visible(out) == "  see example.com/… ↗.")
     #expect(out.contains("]8;;\(link)\u{1B}\\"))
     #expect(visible(styled(link, width: 80, hyperlinks: false)) == "  " + link)
+}
+
+@Test func masksSensitiveSubjects() {
+    for subject in ["Your verification code", "123456 is your code", "Reset your passwords",
+                    "Your March statement is ready", "Test results"] {
+        #expect(isSensitive(subject: subject, sender: ""), "\(subject)")
+    }
+    #expect(!isSensitive(subject: "Syntax highlighting on the riverbank", sender: ""))
+    #expect(isSensitive(subject: "Hello", sender: "x@clinic.example", extra: hiddenWords("# mine\nclinic\n")))
+    #expect(mask("PIN 42 ok") == "••• •• ••")
+}
+
+@Test func keepsLinksFromHTML() {
+    let html = #"<p><a class=x href="https://a.example/?u=1&amp;v=2"><b>Read</b> more</a> "#
+        + #"<a href="https://a.example/img"><img src=y></a> <a href="javascript:x()">no</a></p>"#
+    #expect(htmlToText(html) == "Read more <https://a.example/?u=1&v=2> no")
 }
 
 @Test func readsDraftsBack() throws {
@@ -202,4 +185,19 @@ private func visible(_ text: String) -> String {
     #expect(one.body.hasSuffix("> hi\n>> old"))
     let every = replyDraft(to: message, headers: headers, text: "", all: true, mine: ["me@x.org"])
     #expect(every.cc == ["bo@x.org", "cy@x.org"])
+}
+
+@Test func readsThemes() {
+    let theme = Theme("# comment\nid #ff8800\nlink bold underline 75\nbadge-style text\nid2 5\ndate-old 999\n")
+    #expect(theme["id"] == "38;2;255;136;0")
+    #expect(theme["link"] == "1;4;38;5;75")
+    #expect(theme["date-old"] == "38;5;244")
+    #expect(theme.badge("5;24") == "38;5;24")
+    #expect(theme.problems == ["id2 5", "date-old 999"])
+    #expect(Theme(Theme.template).problems.isEmpty)
+    // Every default must itself be accepted.
+    let all = Theme.template.replacing(/(?m)^# (?=[a-z-]+ )/, with: "")
+        .split(separator: "\n").filter { line in Theme.defaults.contains { line.hasPrefix($0.0 + " ") } }
+    #expect(all.count == Theme.defaults.count)
+    #expect(Theme(all.joined(separator: "\n")).problems.isEmpty)
 }
