@@ -162,3 +162,13 @@ private func ask(_ text: String, mine: [Badge] = []) -> Search {
     #expect(isSensitive(subject: "Hello", sender: "x@clinic.example", extra: hiddenWords("# mine\nclinic\n")))
     #expect(mask("PIN 42 ok") == "••• •• ••")
 }
+
+private func visible(_ text: String) -> String {
+    text.replacing(/\u{1B}\]8;;[^\u{1B}]*\u{1B}\\|\u{1B}\[[0-9;]*m/, with: "")
+}
+
+@Test func wrapsAndMarksQuotes() {
+    let out = visible(styled("one two three four five six seven\n\n\n\n> > deep\n- item",
+                             width: 22, hyperlinks: false))
+    #expect(out == "  one two three four\n  five six seven\n  \n  ▎▎ deep\n  • item")
+}
