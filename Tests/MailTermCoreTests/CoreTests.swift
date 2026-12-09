@@ -60,3 +60,20 @@ private func parse(_ text: String) -> Body { parseMessage(Data(text.utf8)) }
                      + html.base64EncodedString())
     #expect(body.text == "Fish & chips!\nBye")
 }
+
+@Test func ignoresMarkupInThePlainPart() {
+    let body = parse("""
+        Content-Type: multipart/alternative; boundary=a
+
+        --a
+        Content-Type: text/plain
+
+        <table><tr><td>raw</td></tr></table>
+        --a
+        Content-Type: text/html
+
+        <p>clean</p>
+        --a--
+        """)
+    #expect(body.text == "clean")
+}
