@@ -139,3 +139,8 @@ private func ask(_ text: String, mine: [Badge] = []) -> Search {
     #expect(corrections(for: "invo", in: vocabulary).isEmpty)
     #expect(corrections(for: "zzzzzz", in: vocabulary).isEmpty)
 }
+
+@Test func findsMessageFolders() {
+    #expect(dataPath(for: 112127) == "Data/2/1/1/Messages")
+    #expect(dataPath(for: 42) == "Data/Messages")
+}
