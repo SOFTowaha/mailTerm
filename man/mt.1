@@ -1,0 +1,156 @@
+.TH MT 1 "2026-12-09" "mailTerm 0.1.0" "User Commands"
+.SH NAME
+mt \- read and send macOS Mail from the terminal
+.SH SYNOPSIS
+.B mt
+[\fIcommand\fR] [\fIoptions\fR]
+.br
+.B mt
+\fIWORDS\fR...
+.br
+.B mt
+\fIID\fR
+.SH DESCRIPTION
+.B mt
+reads the mail the Mail app has already downloaded; there is no account setup.
+With no command it lists the inbox messages from the last 3 days, newest first.
+Unread messages are bold with a dot.
+Each message starts with an icon (or emoji) for the address it was sent to.
+Subjects that look sensitive are masked in lists.
+Reading a message with
+.B mt
+does not mark it read.
+.SH COMMANDS
+.TP
+.B inbox
+Inbox messages from the last 3 days. This is the default.
+.TP
+.B unread
+Unread inbox messages.
+.TP
+.B ui
+Full-screen mode. Pick with the arrow keys or the mouse, Enter to read,
+\fB?\fR for the keys. \fBmt ui\fR \fIWORDS\fR starts from a search.
+.TP
+\fIWORDS\fR, \fBsearch\fR \fIWORDS\fR
+Search all mail except junk and trash. Words match the subject, sender and
+Mail's preview text, in any order; a misspelt word is corrected to the closest
+one. Plain-English filters are also understood:
+\fBfrom\fR \fINAME\fR, \fBto\fR \fIBADGE\fR, \fBunread\fR, \fBflagged\fR,
+\fBpdf\fR (or another file type), \fBwith attachment\fR, \fBtoday\fR,
+\fBlast week\fR, \fBlast 3 months\fR, \fBin november\fR, \fBsince 2025\fR.
+.B mt
+prints how it read the search.
+.TP
+\fIID\fR, \fBread\fR \fIID\fR
+Show one message as plain text.
+.TP
+\fBdelete\fR \fIID\fR..., \fBrm\fR \fIID\fR...
+Move one or more messages to Trash, through Mail. They can be recovered there.
+.TP
+\fBopen\fR \fIID\fR
+Show the message in the Mail app.
+.TP
+\fBreply\fR \fIID\fR
+Answer a message, from the address that received it. Your editor opens; nothing
+is sent until you type \fBsend\fR. \fBd\fR opens it as a draft in Mail instead.
+.TP
+\fBsend\fR [\fIADDRESS\fR]
+Write a new message. Works the same way as \fBreply\fR. No attachments yet.
+.TP
+.B theme
+Create \fI~/.config/mailTerm/theme\fR and print its path.
+.TP
+.B emoji
+Create \fI~/.config/mailTerm/emoji\fR and print its path.
+.TP
+.B accounts
+List your addresses with their emoji and badges.
+.TP
+.B help
+Show the short usage text.
+.SH OPTIONS
+.TP
+.BI \-n " N"
+How many messages to list. The default is 25, or 500 for the 3-day inbox.
+.TP
+.BI \-\-days " N"
+For \fBinbox\fR and \fBunread\fR: go back N days instead of 3.
+.TP
+.B \-\-all
+For \fBinbox\fR and \fBunread\fR: no day limit, and show muted senders.
+For \fBreply\fR: copy in the other recipients.
+.TP
+.BI \-\-from " BADGE"
+For \fBsend\fR and \fBreply\fR: send from this badge or address.
+.TP
+.B \-\-json
+Print the list as JSON.
+.TP
+.B \-\-show
+Do not mask sensitive subjects (passwords, codes, money, health).
+.TP
+.B \-\-version
+Print the version.
+.SH FILES
+All files are in \fI~/.config/mailTerm/\fR, one entry per line;
+a line starting with \fB#\fR is a comment.
+.TP
+.B badges
+Rename a badge: \fIaddress name\fR, for example \fBme@example.com work\fR.
+.TP
+.B emoji
+The emoji for an account: an address or badge name, then the emoji. Run
+\fBmt emoji\fR to create the file with every account's default.
+.TP
+.B mute
+Words that hide a sender from the inbox list when they appear in the sender's
+name or address (for example \fBwalmart\fR, \fBnewsletter\fR). Searches still
+find these messages, and \fB\-\-all\fR shows them.
+.TP
+.B hide
+Words that mask a message's subject in lists when they appear in the subject
+or the sender.
+.TP
+.B theme
+Colours. Run \fBmt theme\fR to create it with every default.
+.TP
+.B icons/
+Site icons. In iTerm2 and WezTerm \fBmt\fR downloads each account's icon once
+from its own domain, and a failed download is retried after a day. Put your own
+image here named after the address, the badge name or the domain
+(\fBme@example.com.png\fR, \fBwork.png\fR) to use it instead. Delete a file to
+fetch it again.
+.SH ENVIRONMENT
+.TP
+.B NO_COLOR
+Turn colour off.
+.TP
+.B MT_MAIL_DIR
+Read this Mail folder instead of \fI~/Library/Mail/V10\fR.
+.TP
+.B MT_CONFIG_DIR
+Use this folder instead of \fI~/.config/mailTerm\fR.
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 64
+Bad usage.
+.TP
+.B 66
+No such message.
+.TP
+.B 70
+Mail's index could not be read.
+.TP
+.B 73
+A config file could not be created.
+.SH NOTES
+Needs Full Disk Access for your terminal app. Sending, replying, opening and
+deleting also need your terminal allowed to control Mail. The format of
+\fI~/Library/Mail/V10\fR is undocumented and a macOS update may change it.
+New mail appears only while Mail is fetching it.
+.SH SEE ALSO
+\fBman\fR(1)

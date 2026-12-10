@@ -201,3 +201,11 @@ private func visible(_ text: String) -> String {
     #expect(all.count == Theme.defaults.count)
     #expect(Theme(all.joined(separator: "\n")).problems.isEmpty)
 }
+
+@Test func picksEmoji() {
+    let addresses = ["ann@work.example", "ann@home.example", "cat@gmail.com"]
+    let found = badges(for: addresses, emoji: customNames("# mine\nann@home.example 🏠\nwork 🏫\n"))
+    #expect(found[0].emoji == "🏫" && found[1].emoji == "🏠")
+    #expect(Set(defaultEmoji(for: addresses).values).count == 3)
+    #expect(found[2].emoji == defaultEmoji(for: addresses)["cat@gmail.com"])
+}

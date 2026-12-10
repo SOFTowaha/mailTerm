@@ -56,8 +56,13 @@ it read the search.
     mt send ann@example.com --from mun
     mt -n 50 --json
 
-Each message has a coloured badge for the address it was sent to. To rename
-one, add a line such as `me@example.com work` to `~/.config/mailTerm/badges`.
+In iTerm2 and WezTerm each message starts with the site icon of the address it
+was sent to (see Icons below); elsewhere it starts with an emoji for the address it was sent to.
+`mt emoji` creates `~/.config/mailTerm/emoji`, listing your accounts with their
+defaults. Remove the `#` and change one, e.g. `me@example.com 🏫` (a badge name
+works instead of an address). `mt accounts` shows the result. To rename a badge
+(shown when reading), add a line such as `me@example.com work` to
+`~/.config/mailTerm/badges`.
 Set `NO_COLOR` to turn colour off.
 
 - Reading a message here does not mark it read.
@@ -67,6 +72,8 @@ Set `NO_COLOR` to turn colour off.
 - Needs Full Disk Access for your terminal app.
 - Reads `~/Library/Mail/V10`, an undocumented format that a macOS update may change.
 - New mail appears only while Mail is fetching it.
+
+Full reference: `man mt` (the page is `man/mt.1`).
 
 ## Interactive mode
 
@@ -79,6 +86,15 @@ Option while dragging to select text, because the mouse is in use.
 `mt theme` creates `~/.config/mailTerm/theme`, listing every colour with its
 default. Remove the `#` from a line and change it. Colours are 0-255 or
 `#rrggbb`.
+
+## Icons
+
+The first time you list mail, `mt` downloads each account's site icon (from
+its own domain, e.g. mun.ca) into `~/.config/mailTerm/icons` and does not ask
+again; a failed download is retried after a day. To use your own, put a small
+image there named after the address, the badge name or the domain
+(`me@example.com.png`, `work.png`). Delete a file to fetch it again. Accounts
+without an icon show their emoji.
 
 ## Muting senders
 
@@ -103,8 +119,8 @@ Filters are matched by fixed rules (no AI), and `mt` prints how it read them.
 
 macOS 14 or later, the Mail app with your accounts added, and Full Disk Access
 for your terminal app (System Settings > Privacy & Security). Sending and
-replying also need your terminal allowed to control Mail. It makes no network
-requests of its own.
+replying also need your terminal allowed to control Mail. Its only network
+requests are the one-time icon downloads, to your own accounts' sites.
 
 ## Development
 

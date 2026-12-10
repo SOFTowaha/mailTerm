@@ -37,17 +37,22 @@ private func clip(_ line: String, _ columns: Int) -> String {
             out.append(kind)
             // CSI ends at a letter; OSC ends at ST (ESC \) or BEL.
             var previous: Character = kind
+            var body = ""
             while let d = chars.next() {
                 out.append(d)
                 if kind == "[", d.isLetter || d == "~" { break }
                 if kind == "]", d == "\u{7}" || (previous == "\u{1B}" && d == "\\") { break }
+                if kind == "]", body.count < 12 { body.append(d) }
                 previous = d
             }
+            // An inline icon fills two columns.
+            if body.hasPrefix("1337;File") { seen += 2 }
             continue
         }
-        if seen >= columns { cut = true; continue }
+        let size = cells(c)
+        if seen + size > columns { cut = true; continue }
         out.append(c)
-        seen += 1
+        seen += size
     }
     return out + (cut ? "\(escape)[0m" : "")
 }
@@ -376,12 +381,20 @@ private func visibleCount(_ line: String) -> Int {
         if c == "\u{1B}" {
             guard let kind = chars.next() else { break }
             var previous: Character = kind
+            var body = ""
             while let d = chars.next() {
                 if kind == "[", d.isLetter || d == "~" { break }
                 if kind == "]", d == "\u{7}" || (previous == "\u{1B}" && d == "\\") { break }
+                if kind == "]", body.count < 12 { body.append(d) }
                 previous = d
             }
-        } else { count += 1 }
+            if body.hasPrefix("1337;File") { count += 2 }
+        } else { count += cells(c) }
     }
     return count
+}
+
+/// Emoji take two columns.
+private func cells(_ c: Character) -> Int {
+    c.unicodeScalars.first.map { $0.properties.isEmojiPresentation || $0.value >= 0x2B50 && $0.properties.isEmoji } == true ? 2 : 1
 }

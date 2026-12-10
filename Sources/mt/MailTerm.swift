@@ -16,6 +16,7 @@ usage: mt [command] [options]
   reply ID        answer a message; --all copies in the other recipients
   send [ADDRESS]  write a new message; --from BADGE picks your address
   theme           create and show the path of the colour theme file
+  emoji           create and show the path of the file where you pick each account's emoji
   accounts        your addresses and their badges
   help            show this text
   --version       show the version
@@ -45,6 +46,9 @@ let environment = ProcessInfo.processInfo.environment
 let configFolder = environment["MT_CONFIG_DIR"].map { URL(fileURLWithPath: $0) }
     ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/mailTerm")
 let theme = Theme((try? String(contentsOf: configFolder.appendingPathComponent("theme"), encoding: .utf8)) ?? "")
+
+/// Site icons by address, filled in once the accounts are known.
+nonisolated(unsafe) var icons: [String: String] = [:]
 
 func style(_ text: String, _ code: String) -> String {
     color && !code.isEmpty ? "\u{1B}[\(code)m\(text)\u{1B}[0m" : text
@@ -115,13 +119,12 @@ func row(_ message: Message, _ badges: [String: Badge], idWidth: Int, fromWidth:
          subjectWidth: Int) -> String {
     let from = sanitize(message.from.isEmpty ? message.address : message.from)
     let weight = message.read ? "" : "1;"
-    let badge = badges[message.to].map {
-        style(fit(sanitize($0.code), 5), theme.badge($0.color))
-    } ?? "     "
+    let badge = icons[message.to].map { $0 + " " }
+        ?? (badges[message.to]?.emoji).flatMap { $0.isEmpty ? nil : sanitize($0) + " " } ?? "   "
     return [
-        (message.read ? " " : style("●", theme["unread-dot"])) + style(fit(String(message.id), idWidth), theme["id"]),
-        style(fit(day(message.date), 7), dateColor(message.date)),
         badge,
+        (message.read ? " " : style("●", senderColor(message.address))) + style(fit(String(message.id), idWidth), theme["id"]),
+        style(fit(day(message.date), 7), dateColor(message.date)),
         style(fit(from, fromWidth), weight + senderColor(message.address)),
         subjectText(fit(sanitize(message.subject), subjectWidth).trimmingCharacters(in: .whitespaces),
                     read: message.read),
@@ -272,6 +275,8 @@ struct MailTerm {
             let config = configFolder.appendingPathComponent("badges")
             let all = badges(for: store.identities.all,
                              custom: customNames((try? String(contentsOf: config, encoding: .utf8)) ?? ""),
+                             emoji: customNames((try? String(
+                                 contentsOf: configFolder.appendingPathComponent("emoji"), encoding: .utf8)) ?? ""),
                              theme: theme)
             let byAddress = Dictionary(uniqueKeysWithValues: all.map { ($0.address, $0) })
             let names = Dictionary(all.map { ($0.name.lowercased(), $0.address) }, uniquingKeysWith: { a, _ in a })
@@ -312,15 +317,25 @@ struct MailTerm {
                 guard interactive, isatty(STDIN_FILENO) == 1 else { fail("ui needs a terminal", code: 64) }
                 if !words.isEmpty { query.search = understand(words, mine: all) }
                 listQuery()
+                icons = loadIcons(all, folder: configFolder)
                 var screen = Interface(store: store, badges: byAddress, all: all, names: names,
                                        extra: extra, reveal: reveal, query: query)
                 return try screen.run()
             case "inbox" where words.isEmpty, "unread" where words.isEmpty:
                 query.unreadOnly = command == "unread"
+            case "emoji" where words.isEmpty:
+                let file = configFolder.appendingPathComponent("emoji")
+                if !FileManager.default.fileExists(atPath: file.path) {
+                    do {
+                        try FileManager.default.createDirectory(at: configFolder, withIntermediateDirectories: true)
+                        try emojiTemplate(for: all).write(to: file, atomically: true, encoding: .utf8)
+                    } catch { fail("cannot create the emoji file: \(error.localizedDescription)", code: 73) }
+                }
+                return print(file.path)
             case "accounts":
                 let tagWidth = (all.map(\.name.count).max() ?? 0) + 2
                 for badge in all {
-                    print("\(style(fit(badge.code, 5), theme.badge(badge.color)))  "
+                    print("\(badge.emoji)  \(style(fit(badge.code, 3), theme.badge(badge.color)))  "
                           + "\(tag(badge, tagWidth))  \(sanitize(badge.address))")
                 }
                 return
@@ -356,6 +371,7 @@ struct MailTerm {
                 query.search = understand([command] + words, mine: all)
             }
             listQuery()
+            icons = loadIcons(all, folder: configFolder)
             let results = try store.messages(query)
             let messages = reveal ? results.messages : results.messages.map { hidden($0, extra: extra) }
             // Notes go to stderr so piped and JSON output stay clean.
