@@ -4,13 +4,14 @@ import MailTermCore
 let usage = """
 usage: mt [command] [options]
 
-  inbox           newest messages in your inboxes (default)
+  inbox           inbox messages from the last 3 days (default); --days N or --all for more
   unread          unread inbox messages
   ui              interactive: arrows or clicks to pick, Enter to read, ? for keys
   WORDS           search (or: search WORDS): words in any order, typos allowed, plus plain-English filters:
                     from NAME, to BADGE, unread, flagged, pdf, with attachment,
                     today, last week, last 3 months, in november, since 2025
   ID              show one message (or: read ID); does not mark it read
+  delete ID...    move one or more messages to Trash (or: rm)
   open ID         show the message in the Mail app
   reply ID        answer a message; --all copies in the other recipients
   send [ADDRESS]  write a new message; --from BADGE picks your address
@@ -19,11 +20,15 @@ usage: mt [command] [options]
   help            show this text
   --version       show the version
 
-  -n N            how many to list (default 25)
+  -n N            how many to list (default 25; 500 for the 3-day inbox)
+  --days N        inbox and unread: go back N days instead of 3
+  --all           inbox and unread: no day limit, and show muted senders
   --json          machine-readable list
   --show          do not mask sensitive subjects (passwords, codes, money, health)
 
 Rename badges in ~/.config/mailTerm/badges, one "address name" per line.
+Hide senders from the inbox list by adding words to ~/.config/mailTerm/mute, one per line
+(for example walmart, tesla, newsletter). Searches still find them.
 Mask more by adding words to ~/.config/mailTerm/hide, one per line.
 """
 
@@ -210,6 +215,9 @@ struct MailTerm {
         var json = false
         var reveal = false
         var replyAll = false
+        var days: Int? = 3
+        var limitGiven = false
+        var showMuted = false
         var sender: String?
         var words: [String] = []
         while !arguments.isEmpty {
@@ -219,15 +227,21 @@ struct MailTerm {
             case "--version": return print("mt \(appVersion) (mailTerm)")
             case "--json": json = true
             case "--show": reveal = true
-            case "--all": replyAll = true
             case "--from":
                 guard !arguments.isEmpty else { fail("--from needs a badge or address", code: 64) }
                 sender = arguments.removeFirst().lowercased()
+            case "--all": replyAll = true; days = nil; showMuted = true
+            case "--days":
+                guard !arguments.isEmpty, let n = Int(arguments.removeFirst()), n > 0 else {
+                    fail("--days needs a positive number", code: 64)
+                }
+                days = n
             case "-n":
                 guard !arguments.isEmpty, let n = Int(arguments.removeFirst()), n > 0 else {
                     fail("-n needs a positive number", code: 64)
                 }
                 query.limit = n
+                limitGiven = true
             default: words.append(argument)
             }
         }
@@ -264,10 +278,40 @@ struct MailTerm {
             let extra = hiddenWords((try? String(
                 contentsOf: configFolder.appendingPathComponent("hide"),
                 encoding: .utf8)) ?? "")
+            let muted = showMuted ? [] : hiddenWords((try? String(
+                contentsOf: configFolder.appendingPathComponent("mute"), encoding: .utf8)) ?? "")
+            func listQuery() {
+                if let days {
+                    query.since = Date().addingTimeInterval(-Double(days) * 86400)
+                    if !limitGiven { query.limit = 500 }
+                }
+                query.exclude = muted
+            }
             switch command {
+            case "delete", "rm":
+                let ids = words.compactMap { Int($0) }
+                guard !words.isEmpty, ids.count == words.count else { fail("delete needs message IDs", code: 64) }
+                var failed = false
+                for id in ids {
+                    do {
+                        guard let message = try store.message(id: id) else {
+                            FileHandle.standardError.write(Data("mt: no message \(id)\n".utf8))
+                            failed = true
+                            continue
+                        }
+                        _ = try deliver(Draft(), replyingTo: message, mode: "delete")
+                        print(style("✓ \(id) moved to Trash: ", theme["success"]) + sanitize(hidden(message, extra: extra).subject))
+                    } catch {
+                        FileHandle.standardError.write(Data("mt: \(id): \((error as? StoreError)?.message ?? "\(error)")\n".utf8))
+                        failed = true
+                    }
+                }
+                if failed { exit(1) }
+                return
             case "ui":
                 guard interactive, isatty(STDIN_FILENO) == 1 else { fail("ui needs a terminal", code: 64) }
                 if !words.isEmpty { query.search = understand(words, mine: all) }
+                listQuery()
                 var screen = Interface(store: store, badges: byAddress, all: all, names: names,
                                        extra: extra, reveal: reveal, query: query)
                 return try screen.run()
@@ -311,6 +355,7 @@ struct MailTerm {
                 }
                 query.search = understand([command] + words, mine: all)
             }
+            listQuery()
             let results = try store.messages(query)
             let messages = reveal ? results.messages : results.messages.map { hidden($0, extra: extra) }
             // Notes go to stderr so piped and JSON output stay clean.

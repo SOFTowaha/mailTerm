@@ -40,7 +40,9 @@ it read the search.
 
 ![The reader inside full-screen mode with its key hints](docs/ui-read.webp)
 
-    mt                  # newest inbox messages (● = unread)
+    mt                  # inbox messages from the last 3 days (● = unread)
+    mt --days 14        # go back further; mt --all for no limit
+    mt delete 123 456   # move messages to Trash (or: mt rm)
     mt unread
     mt pat papers       # any other words search; "mt search ..." also works
     mt search invoice
@@ -77,6 +79,12 @@ Option while dragging to select text, because the mouse is in use.
 `mt theme` creates `~/.config/mailTerm/theme`, listing every colour with its
 default. Remove the `#` from a line and change it. Colours are 0-255 or
 `#rrggbb`.
+
+## Muting senders
+
+Put words in `~/.config/mailTerm/mute`, one per line (`walmart`, `tesla`,
+`newsletter`). Inbox lists leave out any sender whose name or address contains
+one. Searches still find them, and `--all` shows everything. `#` starts a comment.
 
 ## Hidden subjects
 

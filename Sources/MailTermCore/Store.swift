@@ -27,10 +27,17 @@ public struct Query: Equatable, Sendable {
     public var search: Search?
     public var unreadOnly = false
     public var limit = 25
-    public init(search: Search? = nil, unreadOnly: Bool = false, limit: Int = 25) {
+    /// Inbox listings only: nothing older than this.
+    public var since: Date?
+    /// Inbox listings only: senders (name or address) containing any of these are left out.
+    public var exclude: [String] = []
+    public init(search: Search? = nil, unreadOnly: Bool = false, limit: Int = 25,
+                since: Date? = nil, exclude: [String] = []) {
         self.search = search
         self.unreadOnly = unreadOnly
         self.limit = limit
+        self.since = since
+        self.exclude = exclude
     }
 }
 
@@ -85,6 +92,11 @@ public final class Store {
             let inboxes = "SELECT ROWID FROM mailboxes WHERE lower(url) LIKE '%/inbox'"
             conditions.append("(m.mailbox IN (\(inboxes)) OR m.ROWID IN "
                               + "(SELECT message_id FROM labels WHERE mailbox_id IN (\(inboxes))))")
+            if let since = query.since { conditions.append("m.date_received >= \(Int(since.timeIntervalSince1970))") }
+            for word in query.exclude {
+                conditions.append("NOT " + like(["a.address", "a.comment"]))
+                values += Array(repeating: pattern(word), count: 2)
+            }
             return Results(messages: try select(conditions, values, limit: query.limit))
         }
 

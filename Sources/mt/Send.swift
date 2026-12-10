@@ -13,6 +13,10 @@ on run argv
         activate
         return ""
       end if
+      if theMode is "delete" then
+        delete (first message of mailbox theBox of account id theAccount whose id is (theID as integer))
+        return ""
+      end if
       if theID is "" then
         set m to make new outgoing message with properties {subject:theSubject, content:theBody, visible:showIt}
       else
@@ -60,7 +64,7 @@ private func spawn(_ arguments: [String]) -> Int32 {
     return status
 }
 
-/// Hands the draft to Mail. `mode` is "send", "draft" or "open" (show `message`
+/// Hands the draft to Mail. `mode` is "send", "draft", "delete" (move to Trash) or "open" (show `message`
 /// in Mail, ignoring the draft).
 func deliver(_ draft: Draft, replyingTo message: Message?, mode: String) throws -> String {
     var account = "", mailbox = "", id = ""
