@@ -125,8 +125,11 @@ func row(_ message: Message, _ badges: [String: Badge], idWidth: Int, fromWidth:
          subjectWidth: Int) -> String {
     let from = sanitize(message.from.isEmpty ? message.address : message.from)
     let weight = message.read ? "" : "1;"
+    // The site icon, else the account's symbol in a colour of its own, two columns wide.
     let badge = icons[message.to].map { $0 + " " }
-        ?? (badges[message.to]?.emoji).flatMap { $0.isEmpty ? nil : sanitize($0) + " " } ?? "   "
+        ?? (badges[message.to]?.emoji).flatMap {
+            $0.isEmpty ? nil : style(fit(sanitize($0), 2), senderColor(message.to)) + " "
+        } ?? "   "
     return [
         badge,
         (message.read ? " " : style("●", senderColor(message.address))) + style(fit(String(message.id), idWidth), theme["id"]),

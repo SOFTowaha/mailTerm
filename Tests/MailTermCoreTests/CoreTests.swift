@@ -239,5 +239,5 @@ private func visible(_ text: String) -> String {
 }
 
 @Test func symbolsReplaceColouredCircles() {
-    #expect(!defaultEmoji(for: ["a@x.com"]).values.contains("🔴"))
+    #expect(defaultEmoji(for: ["a@x.com"]).values.allSatisfy { $0.unicodeScalars.allSatisfy { !$0.properties.isEmojiPresentation } })
 }

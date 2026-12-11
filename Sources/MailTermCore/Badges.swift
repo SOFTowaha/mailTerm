@@ -5,7 +5,7 @@ public struct Badge: Equatable, Sendable {
     public var name: String
     /// A colour from the theme's `badges` list.
     public var color: String
-    /// One emoji for lists; yours from the `emoji` file, or a symbol.
+    /// One emoji for lists; yours from the `emoji` file, or a small symbol (coloured in lists).
     public var emoji: String = ""
 
     /// At most three columns, for lists: "gmail·alice" becomes "gal".
@@ -48,8 +48,8 @@ public func customNames(_ text: String) -> [String: String] {
     return names
 }
 
-let emojiPalette = ["⭐", "🍀", "🌸", "🔥", "⚡", "💎", "🌙", "🌊", "🍎", "🍋", "🎯", "🚀",
-                    "🐙", "🦊", "🐳", "🌵", "🍄", "🎲", "🔔", "🎈", "🍇", "🐝", "🌻", "🧩"]
+let emojiPalette = ["◆", "●", "■", "▲", "★", "✦", "❖", "✚", "⬢", "◉", "✿", "✪",
+                    "▼", "◐", "◒", "✱", "⬟", "❂", "✸", "❋", "✜", "⬣", "◈", "✹"]
 
 /// A stable, mostly different emoji per address: each starts at a spot picked
 /// from its text and moves on if another address already has it.

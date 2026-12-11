@@ -61,7 +61,7 @@ it read the search.
     mt -n 50 --json
 
 In iTerm2 and WezTerm each message starts with the site icon of the address it
-was sent to (see Icons below); elsewhere it starts with an emoji for the address it was sent to.
+was sent to (see Icons below); elsewhere it starts with a small coloured symbol (◆ ▲ ✦ …) for the address it was sent to.
 `mt emoji` creates `~/.config/mailTerm/emoji`, listing your accounts with their
 defaults. Remove the `#` and change one, e.g. `me@example.com 🏫` (a badge name
 works instead of an address). `mt accounts` shows the result. To rename a badge
@@ -98,7 +98,7 @@ its own domain, e.g. mun.ca) into `~/.config/mailTerm/icons` and does not ask
 again; a failed download is retried after a day. To use your own, put a small
 image there named after the address, the badge name or the domain
 (`me@example.com.png`, `work.png`). Delete a file to fetch it again. Accounts
-without an icon show their emoji.
+without an icon show a letter icon, or their symbol outside those terminals.
 
 ## Muting senders
 
