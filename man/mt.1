@@ -15,7 +15,8 @@ mt \- read and send macOS Mail from the terminal
 reads the mail the Mail app has already downloaded; there is no account setup.
 With no command it lists the inbox messages from the last 3 days, newest first.
 Unread messages are bold with a dot.
-Each message starts with an icon (or emoji) for the address it was sent to.
+Each message starts with an icon for the address it was sent to: the site icon
+in iTerm2 and WezTerm, else a small coloured symbol.
 Subjects that look sensitive are masked in lists.
 Reading a message with
 .B mt
@@ -77,7 +78,7 @@ Create \fI~/.config/mailTerm/theme\fR and print its path.
 Create \fI~/.config/mailTerm/emoji\fR and print its path.
 .TP
 .B accounts
-List your addresses with their emoji and badges.
+List your addresses with their symbols and badges.
 .TP
 .B help
 Show the short usage text.
@@ -119,13 +120,14 @@ a line starting with \fB#\fR is a comment.
 Rename a badge: \fIaddress name\fR, for example \fBme@example.com work\fR.
 .TP
 .B emoji
-The emoji for an account: an address or badge name, then the emoji. Run
+The symbol for an account: an address or badge name, then any symbol or emoji. Run
 \fBmt emoji\fR to create the file with every account's default.
 .TP
 .B mute
 Words that hide a sender from the inbox list when they appear in the sender's
-name or address (for example \fBwalmart\fR, \fBnewsletter\fR). Searches still
-find these messages, and \fB\-\-all\fR shows them.
+name or address (for example \fBwalmart\fR, \fBnewsletter\fR). \fBmt hide\fR
+and \fBmt unhide\fR edit this file. Searches still find these messages, and
+\fB\-\-all\fR shows them.
 .TP
 .B hide
 Words that mask a message's subject in lists when they appear in the subject
@@ -136,7 +138,8 @@ Colours. Run \fBmt theme\fR to create it with every default.
 .TP
 .B icons/
 Site icons. In iTerm2 and WezTerm \fBmt\fR downloads each account's icon once
-from its own domain, and a failed download is retried after a day. Put your own
+from its own domain, shrinks it to 32 pixels, and retries a failed download after
+a day. An account with no icon gets a letter on a coloured square. Put your own
 image here named after the address, the badge name or the domain
 (\fBme@example.com.png\fR, \fBwork.png\fR) to use it instead. Delete a file to
 fetch it again.
@@ -150,6 +153,14 @@ Read this Mail folder instead of \fI~/Library/Mail/V10\fR.
 .TP
 .B MT_CONFIG_DIR
 Use this folder instead of \fI~/.config/mailTerm\fR.
+.SH EXAMPLES
+.nf
+mt --from dana --days 14
+mt 30 days ago
+mt files 12345 2
+mt hide instagram
+mt search unread pdf from alex last month
+.fi
 .SH EXIT STATUS
 .TP
 .B 0

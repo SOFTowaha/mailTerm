@@ -61,9 +61,10 @@ it read the search.
     mt -n 50 --json
 
 In iTerm2 and WezTerm each message starts with the site icon of the address it
-was sent to (see Icons below); elsewhere it starts with a small coloured symbol (◆ ▲ ✦ …) for the address it was sent to.
+was sent to (see Icons below); elsewhere it starts with a small coloured symbol
+(◆ ▲ ✦ …) for that address.
 `mt emoji` creates `~/.config/mailTerm/emoji`, listing your accounts with their
-defaults. Remove the `#` and change one, e.g. `me@example.com 🏫` (a badge name
+default symbols. Remove the `#` and change one (any symbol or emoji), e.g. `me@example.com 🏫` (a badge name
 works instead of an address). `mt accounts` shows the result. To rename a badge
 (shown when reading), add a line such as `me@example.com work` to
 `~/.config/mailTerm/badges`.
@@ -82,8 +83,23 @@ Full reference: `man mt` (the page is `man/mt.1`).
 ## Interactive mode
 
 `mt ui` (or `mt ui invoice` to start from a search) shows the list full-screen.
-Click a message or press Enter to read it; `?` lists the keys. In iTerm2, hold
-Option while dragging to select text, because the mouse is in use.
+Click a message or press Enter to read it (this marks it read); `?` lists the
+keys. While reading, `f` shows the message's files in Finder and `1`-`9` opens
+one. In iTerm2, hold Option while dragging to select text, because the mouse is
+in use.
+
+## Attachments
+
+    mt files 12345                list them, numbered, with sizes
+    mt files 12345 2              show #2 here
+    mt files 12345 2 --open       open #2 in its usual app (Preview, Numbers, ...)
+    mt files 12345 --folder       put them all in a Finder window
+    mt files 12345 --save ~/Desktop
+
+Showing a file here works for images (inline in iTerm2 and WezTerm), PDFs, Word
+and text files, CSV, JSON and similar; anything else opens in its app. Programs
+and scripts (`.app`, `.sh`, `.command`, ...) are saved but never opened. Files
+Mail has not downloaded yet are skipped: open that message once in Mail.
 
 ## Theme
 
@@ -100,11 +116,16 @@ image there named after the address, the badge name or the domain
 (`me@example.com.png`, `work.png`). Delete a file to fetch it again. Accounts
 without an icon show a letter icon, or their symbol outside those terminals.
 
-## Muting senders
+## Hiding senders
 
-Put words in `~/.config/mailTerm/mute`, one per line (`walmart`, `tesla`,
-`newsletter`). Inbox lists leave out any sender whose name or address contains
-one. Searches still find them, and `--all` shows everything. `#` starts a comment.
+    mt hide instagram       # stop listing senders matching "instagram"
+    mt hide                 # what is hidden now
+    mt unhide instagram     # bring them back
+
+This edits `~/.config/mailTerm/mute`, one word per line, which you can also edit
+by hand (`#` starts a comment). Inbox lists leave out any sender whose name or
+address contains a word. Searches still find them, and `--all` shows everything.
+(This is separate from the `hide` file under Hidden subjects below.)
 
 ## Hidden subjects
 
@@ -114,6 +135,11 @@ list. Add your own words or senders to `~/.config/mailTerm/hide`, one per line.
 It matches keywords, so it will miss some: check before sharing your screen.
 
 ## Search
+
+`mt --from dana` and `mt --to mun` narrow any list or search to a sender or one
+of your badges. Dates understand `today`, `last week`, `in november`,
+`since 2025` and `30 days ago` (that day; `2 weeks ago` is the week that began
+then).
 
 Words can come in any order and match subject, sender and Mail's short preview,
 not the full body. A word that matches nothing is corrected to the closest one.
