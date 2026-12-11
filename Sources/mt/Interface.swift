@@ -259,8 +259,21 @@ struct Interface {
         case .wheel(let n): scroll = max(0, min(last, scroll + n))
         case .char("]"), .char("n"): if selected + 1 < messages.count { open(selected + 1) }
         case .char("["), .char("p"): if selected > 0 { open(selected - 1) }
+        case .char("f"), .char("1"), .char("2"), .char("3"), .char("4"), .char("5"), .char("6"), .char("7"), .char("8"), .char("9"):
+            guard let message = reading?.message else { break }
+            let files = store.attachments(of: message)
+            if files.isEmpty { status = "No files in this message."; break }
+            do {
+                if case .char(let c) = key, let n = c.wholeNumberValue {
+                    guard files.indices.contains(n - 1) else { status = "No file \(n); there are \(files.count)."; break }
+                    status = try openFile(message.id, files[n - 1]) ?? "Opened \(sanitize(files[n - 1].name))."
+                } else {
+                    try revealFiles(message.id, files)
+                    status = "Showing \(files.count) file\(files.count == 1 ? "" : "s") in Finder."
+                }
+            } catch { status = "\(error)" }
         case .char("r"), .char("a"), .char("o"), .char("s"): try act(key)
-        case .char("?"): status = "↑↓ scroll · space page · ] next · [ previous · r reply · a reply all · o open in Mail · q back"
+        case .char("?"): status = "↑↓ scroll · space page · ] next · [ previous · r reply · a reply all · o open in Mail · f files in Finder · 1-9 open a file · q back"
         default: break
         }
         return true
@@ -270,6 +283,12 @@ struct Interface {
         guard messages.indices.contains(index) else { return }
         selected = index
         let message = messages[index]
+        if !message.read {
+            // Mail is told in the background; the list shows it read straight away.
+            messages[index].read = true
+            if let at = shown.firstIndex(where: { $0.id == message.id }) { shown[at].read = true }
+            DispatchQueue.global().async { markRead(message) }
+        }
         reading = (message, store.body(of: message))
         linesWidth = 0
         scroll = 0
@@ -336,7 +355,7 @@ struct Interface {
             let percent = lines.count <= room ? 100 : (scroll + room) * 100 / lines.count
             put(rows, status.isEmpty
                 ? hint([("↑↓", "scroll"), ("space", "page"), ("[ ]", "prev/next"), ("r", "reply"),
-                        ("a", "reply all"), ("o", "Mail"), ("q", "back")]) + style("  \(percent)%", theme["id"])
+                        ("a", "reply all"), ("o", "Mail"), ("f", "files"), ("q", "back")]) + style("  \(percent)%", theme["id"])
                 : style(status, theme["warning"]))
             output(screen)
             return

@@ -9,8 +9,12 @@ usage: mt [command] [options]
   ui              interactive: arrows or clicks to pick, Enter to read, ? for keys
   WORDS           search (or: search WORDS): words in any order, typos allowed, plus plain-English filters:
                     from NAME, to BADGE, unread, flagged, pdf, with attachment,
-                    today, last week, last 3 months, in november, since 2025
-  ID              show one message (or: read ID); does not mark it read
+                    today, last week, last 3 months, 30 days ago, in november, since 2025
+  ID              show one message (or: read ID); marks it read in Mail (--keep-unread to skip)
+  files ID [N]    list a message's attachments, or show number N here (images in iTerm2/WezTerm,
+                    text, PDF); --open opens it, --folder shows all in Finder, --save DIR saves
+  hide WORD       hide senders matching WORD from the inbox list (no WORD: list them)
+  unhide WORD     show them again
   delete ID...    move one or more messages to Trash (or: rm)
   open ID         show the message in the Mail app
   reply ID        answer a message; --all copies in the other recipients
@@ -24,6 +28,8 @@ usage: mt [command] [options]
   -n N            how many to list (default 25; 500 for the 3-day inbox)
   --days N        inbox and unread: go back N days instead of 3
   --all           inbox and unread: no day limit, and show muted senders
+  --from NAME     list/search: only mail from NAME (send/reply: the address to send from)
+  --to BADGE      list/search: only mail that came to this badge
   --json          machine-readable list
   --show          do not mask sensitive subjects (passwords, codes, money, health)
 
@@ -222,6 +228,11 @@ struct MailTerm {
         var limitGiven = false
         var showMuted = false
         var sender: String?
+        var onlyTo: String?
+        var keepUnread = false
+        var openFileFlag = false
+        var folderFlag = false
+        var saveTo: String?
         var words: [String] = []
         while !arguments.isEmpty {
             let argument = arguments.removeFirst()
@@ -233,6 +244,15 @@ struct MailTerm {
             case "--from":
                 guard !arguments.isEmpty else { fail("--from needs a badge or address", code: 64) }
                 sender = arguments.removeFirst().lowercased()
+            case "--to":
+                guard !arguments.isEmpty else { fail("--to needs a badge or address", code: 64) }
+                onlyTo = arguments.removeFirst().lowercased()
+            case "--keep-unread", "--peek": keepUnread = true
+            case "--open": openFileFlag = true
+            case "--folder": folderFlag = true
+            case "--save":
+                guard !arguments.isEmpty else { fail("--save needs a folder", code: 64) }
+                saveTo = arguments.removeFirst()
             case "--all": replyAll = true; days = nil; showMuted = true
             case "--days":
                 guard !arguments.isEmpty, let n = Int(arguments.removeFirst()), n > 0 else {
@@ -285,7 +305,21 @@ struct MailTerm {
                 encoding: .utf8)) ?? "")
             let muted = showMuted ? [] : hiddenWords((try? String(
                 contentsOf: configFolder.appendingPathComponent("mute"), encoding: .utf8)) ?? "")
+            /// --from and --to narrow a list or search.
+            func filtered(_ search: Search?) -> Search? {
+                guard sender != nil || onlyTo != nil, !["send", "reply"].contains(command) else { return search }
+                var result = search ?? Search()
+                if let sender { result.from.append(sender) }
+                if let onlyTo {
+                    let found = all.filter { $0.name.lowercased() == onlyTo || $0.address == onlyTo
+                        || $0.name.lowercased().split(separator: "·").contains(Substring(onlyTo)) }
+                    if found.isEmpty { fail("--to: no badge or address \(sanitize(onlyTo)); see mt accounts", code: 64) }
+                    result.to = found.map(\.address)
+                }
+                return result
+            }
             func listQuery() {
+                query.search = filtered(query.search)
                 if let days {
                     query.since = Date().addingTimeInterval(-Double(days) * 86400)
                     if !limitGiven { query.limit = 500 }
@@ -323,6 +357,43 @@ struct MailTerm {
                 return try screen.run()
             case "inbox" where words.isEmpty, "unread" where words.isEmpty:
                 query.unreadOnly = command == "unread"
+            case "hide", "unhide":
+                let file = configFolder.appendingPathComponent("mute")
+                let current = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+                let known = hiddenWords(current)
+                if command == "hide", words.isEmpty {
+                    return print(known.isEmpty ? "Nothing is hidden. Try: mt hide instagram" : known.joined(separator: "\n"))
+                }
+                guard !words.isEmpty else { fail("unhide needs a word", code: 64) }
+                let lower = words.map { $0.lowercased() }
+                var text = current
+                if command == "hide" {
+                    for word in lower where !known.contains(word) {
+                        text += (text.isEmpty || text.hasSuffix("\n") ? "" : "\n") + word + "\n"
+                    }
+                } else {
+                    // Drop matching lines, keep comments and everything else.
+                    text = current.split(separator: "\n", omittingEmptySubsequences: false).filter { line in
+                        let word = line.trimmingCharacters(in: .whitespaces).lowercased()
+                        return !lower.contains(word)
+                    }.joined(separator: "\n")
+                    for word in lower where !known.contains(word) { print("\(word) was not hidden") }
+                }
+                do {
+                    try FileManager.default.createDirectory(at: configFolder, withIntermediateDirectories: true)
+                    try text.write(to: file, atomically: true, encoding: .utf8)
+                } catch { fail("cannot update the mute file: \(error.localizedDescription)", code: 73) }
+                for word in lower where command == "hide" || known.contains(word) {
+                    print(style(command == "hide" ? "✓ hiding " : "✓ showing ", theme["success"]) + sanitize(word))
+                }
+                return
+            case "files", "attachments", "attach":
+                guard (1...2).contains(words.count), let id = Int(words[0]), words.count == 1 || Int(words[1]) != nil
+                else { fail("files needs a message ID and optionally a file number", code: 64) }
+                guard let message = try store.message(id: id) else { fail("no message \(id)", code: 66) }
+                return try filesCommand(id: id, files: store.attachments(of: message),
+                                        pick: words.count == 2 ? Int(words[1]) : nil,
+                                        open: openFileFlag, folder: folderFlag, save: saveTo)
             case "emoji" where words.isEmpty:
                 let file = configFolder.appendingPathComponent("emoji")
                 if !FileManager.default.fileExists(atPath: file.path) {
@@ -362,7 +433,9 @@ struct MailTerm {
                     fail("read needs one message ID", code: 64)
                 }
                 guard let message = try store.message(id: id) else { fail("no message \(id)", code: 66) }
-                return show(message, store.body(of: message), byAddress[message.to])
+                show(message, store.body(of: message), byAddress[message.to])
+                if !message.read, !keepUnread { markRead(message) }
+                return
             default:
                 // Anything else is a search: "mt pat papers", "mt unread github".
                 if command.hasPrefix("-") {

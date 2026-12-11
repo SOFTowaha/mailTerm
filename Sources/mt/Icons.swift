@@ -1,5 +1,9 @@
+import CoreGraphics
+import CoreText
 import Foundation
+import ImageIO
 import MailTermCore
+import UniformTypeIdentifiers
 
 /// Small site icons beside each message, in terminals that can show images.
 /// Everything else keeps the emoji.
@@ -57,6 +61,66 @@ private func download(_ domain: String) -> Data? {
     return nil
 }
 
+/// A PNG from drawing into a square of `side` pixels.
+private func render(_ width: Int, _ height: Int, _ draw: (CGContext) -> Void) -> Data? {
+    guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+    context.interpolationQuality = .high
+    draw(context)
+    guard let image = context.makeImage() else { return nil }
+    let buffer = NSMutableData()
+    guard let target = CGImageDestinationCreateWithData(buffer, UTType.png.identifier as CFString, 1, nil)
+    else { return nil }
+    CGImageDestinationAddImage(target, image, nil)
+    return CGImageDestinationFinalize(target) ? buffer as Data : nil
+}
+
+/// The largest picture in an image file (an .ico holds several), shrunk to fit `side` pixels.
+func shrink(_ data: Data, side: Int, square: Bool) -> Data? {
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+    var best: CGImage?
+    for index in 0..<CGImageSourceGetCount(source) {
+        if let image = CGImageSourceCreateImageAtIndex(source, index, nil), image.width > (best?.width ?? 0) {
+            best = image
+        }
+    }
+    guard let image = best, image.width > 0, image.height > 0 else { return nil }
+    let scale = min(1, Double(side) / Double(max(image.width, image.height)))
+    let w = max(1, Int(Double(image.width) * scale)), h = max(1, Int(Double(image.height) * scale))
+    return render(square ? side : w, square ? side : h) { context in
+        let canvasW = square ? side : w, canvasH = square ? side : h
+        let fit = min(Double(canvasW) / Double(image.width), Double(canvasH) / Double(image.height))
+        let drawW = Double(image.width) * fit, drawH = Double(image.height) * fit
+        context.draw(image, in: CGRect(x: (Double(canvasW) - drawW) / 2, y: (Double(canvasH) - drawH) / 2,
+                                       width: drawW, height: drawH))
+    }
+}
+
+/// A rounded square in a colour of its own with the badge's first letter, for sites with no icon.
+private func letterIcon(_ badge: Badge, index: Int) -> Data? {
+    let colors: [(Double, Double, Double)] = [
+        (0.85, 0.30, 0.30), (0.20, 0.55, 0.85), (0.25, 0.65, 0.40), (0.90, 0.60, 0.15),
+        (0.60, 0.40, 0.80), (0.15, 0.65, 0.65), (0.80, 0.35, 0.60), (0.45, 0.50, 0.60),
+    ]
+    let (r, g, b) = colors[index % colors.count]
+    let letter = String(badge.name.first(where: \.isLetter) ?? "?").uppercased()
+    return render(32, 32) { context in
+        context.setFillColor(CGColor(red: r, green: g, blue: b, alpha: 1))
+        context.addPath(CGPath(roundedRect: CGRect(x: 1, y: 1, width: 30, height: 30),
+                               cornerWidth: 7, cornerHeight: 7, transform: nil))
+        context.fillPath()
+        let font = CTFontCreateWithName("Helvetica-Bold" as CFString, 20, nil)
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: letter, attributes: [
+            NSAttributedString.Key(kCTFontAttributeName as String): font,
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(red: 1, green: 1, blue: 1, alpha: 1),
+        ]))
+        let box = CTLineGetBoundsWithOptions(line, .useOpticalBounds)
+        context.textPosition = CGPoint(x: 16 - box.midX, y: 16 - box.midY)
+        CTLineDraw(line, context)
+    }
+}
+
 /// The escape sequence that draws each account's icon, by address.
 func loadIcons(_ badges: [Badge], folder: URL) -> [String: String] {
     guard iconsWork else { return [:] }
@@ -93,14 +157,20 @@ func loadIcons(_ badges: [Badge], folder: URL) -> [String: String] {
         group.wait()
     }
     var result: [String: String] = [:]
-    for badge in badges {
+    // Icons are shrunk to 32 pixels so a long list is not megabytes of escape codes.
+    let present = (try? fm.contentsOfDirectory(atPath: directory.path)) ?? []
+    for (index, badge) in badges.enumerated() {
+        var png: Data?
         for stem in [badge.address, badge.name.lowercased(), domain(badge)] {
-            guard let name = (try? fm.contentsOfDirectory(atPath: directory.path))?.first(where: {
-                      $0.lowercased().hasPrefix(stem + ".") && !$0.hasSuffix(".none") }),
+            guard let name = present.first(where: { $0.lowercased().hasPrefix(stem + ".") && !$0.hasSuffix(".none") }),
                   let data = fm.contents(atPath: directory.appendingPathComponent(name).path),
-                  !data.isEmpty, data.count < 200_000 else { continue }
-            result[badge.address] = imageIntro + data.base64EncodedString() + "\u{7}"
+                  !data.isEmpty, data.count < 5_000_000, let small = shrink(data, side: 32, square: true)
+            else { continue }
+            png = small
             break
+        }
+        if let png = png ?? letterIcon(badge, index: index) {
+            result[badge.address] = imageIntro + png.base64EncodedString() + "\u{7}"
         }
     }
     return result

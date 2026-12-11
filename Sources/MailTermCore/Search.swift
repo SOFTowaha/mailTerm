@@ -50,6 +50,11 @@ public func understand(_ input: [String], mine: [Badge] = [], now: Date = Date()
         let first = word(offset), second = word(offset + 1), third = word(offset + 2)
         if first == "today" { return (today, shift(today, .day, 1), 1) }
         if first == "yesterday" { return (shift(today, .day, -1), today, 1) }
+        // "30 days ago" is that day; "2 weeks ago" the week that began then.
+        if let n = Int(first), n > 0, n < 1000, let unit = units[second], third == "ago" {
+            let from = shift(today, unit, -n)
+            return (from, shift(from, unit, 1), 3)
+        }
         if first == "this", let unit = units[second] {
             return (start(unit), shift(today, .day, 1), 2)
         }

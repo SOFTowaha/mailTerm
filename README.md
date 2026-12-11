@@ -52,6 +52,10 @@ it read the search.
     mt ui               # pick with arrows or clicks, no typing of IDs
     mt accounts         # what each badge stands for
     mt open 12345       # show it in the Mail app
+    mt files 12345      # list its attachments; "mt files 12345 2" shows #2 here
+    mt files 12345 --folder   # all attachments in Finder (--open, --save DIR)
+    mt hide instagram   # stop showing a sender in the inbox; mt unhide instagram undoes it
+    mt --from dana      # only mail from dana (also --to BADGE); "mt 30 days ago" works too
     mt reply 12345      # --all to include everyone
     mt send ann@example.com --from mun
     mt -n 50 --json
@@ -65,7 +69,7 @@ works instead of an address). `mt accounts` shows the result. To rename a badge
 `~/.config/mailTerm/badges`.
 Set `NO_COLOR` to turn colour off.
 
-- Reading a message here does not mark it read.
+- Reading a message (`mt ID`, or Enter in `mt ui`) marks it read in Mail. Add `--keep-unread` to skip that.
 - `send` and `reply` open your editor, then Mail does the sending. Nothing goes
   out until you type `send`; `d` opens it as a draft in Mail instead. Mail must
   be allowed to be controlled by your terminal. No attachments yet.

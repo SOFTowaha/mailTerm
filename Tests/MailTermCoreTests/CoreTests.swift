@@ -209,3 +209,35 @@ private func visible(_ text: String) -> String {
     #expect(Set(defaultEmoji(for: addresses).values).count == 3)
     #expect(found[2].emoji == defaultEmoji(for: addresses)["cat@gmail.com"])
 }
+
+@Test func understandsDaysAgo() {
+    let search = ask("30 days ago")
+    #expect(search.since == on(2026, 11, 8))
+    #expect(search.before == on(2026, 11, 9))
+    #expect(search.words.isEmpty)
+    #expect(ask("before 2 weeks ago").before == on(2026, 11, 24))
+}
+
+@Test func readsAttachmentFiles() {
+    let message = """
+        Content-Type: multipart/mixed; boundary=b
+
+        --b
+        Content-Type: text/plain
+
+        hi
+        --b
+        Content-Type: application/pdf; name="a.pdf"
+        Content-Disposition: attachment; filename="a.pdf"
+        Content-Transfer-Encoding: base64
+
+        aGVsbG8=
+        --b--
+        """
+    let files = parseAttachments(Data(message.utf8))
+    #expect(files == [Attachment(name: "a.pdf", data: Data("hello".utf8))])
+}
+
+@Test func symbolsReplaceColouredCircles() {
+    #expect(!defaultEmoji(for: ["a@x.com"]).values.contains("🔴"))
+}

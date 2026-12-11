@@ -291,6 +291,31 @@ public final class Store {
         raw(of: message).map(parseMessage)
     }
 
+    /// The message's files: those inside the downloaded message, and those Mail saved beside a
+    /// message it only partly downloaded.
+    public func attachments(of message: Message) -> [Attachment] {
+        var files = raw(of: message).map(parseAttachments) ?? []
+        guard let folder = folder(for: message.mailbox),
+              let stores = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        else { return files }
+        let fm = FileManager.default
+        let beside = dataPath(for: message.id).split(separator: "/").dropLast().joined(separator: "/")
+        for store in stores {
+            let root = store.appendingPathComponent("\(beside)/Attachments/\(message.id)")
+            guard let parts = try? fm.contentsOfDirectory(atPath: root.path) else { continue }
+            for part in parts.sorted() {
+                let directory = root.appendingPathComponent(part)
+                for name in ((try? fm.contentsOfDirectory(atPath: directory.path)) ?? []).sorted()
+                where !name.hasPrefix(".") && !files.contains(where: { $0.name == name }) {
+                    if let data = fm.contents(atPath: directory.appendingPathComponent(name).path) {
+                        files.append(Attachment(name: name, data: data))
+                    }
+                }
+            }
+        }
+        return files
+    }
+
     /// The headers of the downloaded message, with encoded words decoded.
     public func headers(of message: Message) -> [String: String] {
         guard let data = raw(of: message), let text = String(data: data, encoding: .isoLatin1) else { return [:] }

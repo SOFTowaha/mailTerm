@@ -19,7 +19,7 @@ Each message starts with an icon (or emoji) for the address it was sent to.
 Subjects that look sensitive are masked in lists.
 Reading a message with
 .B mt
-does not mark it read.
+marks it read in Mail (\fB\-\-keep\-unread\fR to skip that).
 .SH COMMANDS
 .TP
 .B inbox
@@ -38,12 +38,24 @@ Mail's preview text, in any order; a misspelt word is corrected to the closest
 one. Plain-English filters are also understood:
 \fBfrom\fR \fINAME\fR, \fBto\fR \fIBADGE\fR, \fBunread\fR, \fBflagged\fR,
 \fBpdf\fR (or another file type), \fBwith attachment\fR, \fBtoday\fR,
-\fBlast week\fR, \fBlast 3 months\fR, \fBin november\fR, \fBsince 2025\fR.
+\fBlast week\fR, \fB30 days ago\fR, \fBlast 3 months\fR, \fBin november\fR, \fBsince 2025\fR.
 .B mt
 prints how it read the search.
 .TP
 \fIID\fR, \fBread\fR \fIID\fR
-Show one message as plain text.
+Show one message as plain text, and mark it read in Mail.
+.TP
+\fBfiles\fR \fIID\fR [\fIN\fR]
+List a message's attachments. With \fIN\fR, show that file here: images in
+iTerm2 and WezTerm, text and PDF as text; anything else opens in its app.
+\fB\-\-open\fR opens it in its app, \fB\-\-folder\fR shows the files in Finder and
+\fB\-\-save\fR \fIDIR\fR saves them. Programs and scripts are never opened.
+Files Mail has not downloaded are skipped; open the message once in Mail.
+In \fBui\fR, \fBf\fR shows them in Finder and \fB1\fR\-\fB9\fR opens one.
+.TP
+\fBhide\fR [\fIWORD\fR], \fBunhide\fR \fIWORD\fR
+Add or remove a word in the \fBmute\fR file, so the sender stops (or starts)
+showing in the inbox list. \fBhide\fR alone lists the words.
 .TP
 \fBdelete\fR \fIID\fR..., \fBrm\fR \fIID\fR...
 Move one or more messages to Trash, through Mail. They can be recovered there.
@@ -81,8 +93,15 @@ For \fBinbox\fR and \fBunread\fR: go back N days instead of 3.
 For \fBinbox\fR and \fBunread\fR: no day limit, and show muted senders.
 For \fBreply\fR: copy in the other recipients.
 .TP
-.BI \-\-from " BADGE"
+.BI \-\-from " NAME"
 For \fBsend\fR and \fBreply\fR: send from this badge or address.
+For lists and searches: only mail from this sender.
+.TP
+.BI \-\-to " BADGE"
+For lists and searches: only mail that came to this badge or address.
+.TP
+.B \-\-keep\-unread
+Do not mark the message read when showing it.
 .TP
 .B \-\-json
 Print the list as JSON.

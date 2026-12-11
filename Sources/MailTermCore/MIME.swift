@@ -18,11 +18,27 @@ public func emlxMessage(_ data: Data) -> Data? {
     return data[data.index(after: newline)...].prefix(count)
 }
 
+/// A file attached to a message.
+public struct Attachment: Equatable, Sendable {
+    public var name: String
+    public var data: Data
+    public init(name: String, data: Data) { self.name = name; self.data = data }
+}
+
+/// The files inside a downloaded message.
+public func parseAttachments(_ data: Data) -> [Attachment] {
+    let raw = String(data: data, encoding: .isoLatin1) ?? ""
+    var plain: [String] = [], html: [String] = [], names: [String] = [], files: [Attachment] = []
+    walk(raw.replacingOccurrences(of: "\r\n", with: "\n"), depth: 0,
+         plain: &plain, html: &html, attachments: &names) { files.append(Attachment(name: $0, data: $1)) }
+    return files
+}
+
 public func parseMessage(_ data: Data) -> Body {
     let raw = String(data: data, encoding: .isoLatin1) ?? ""
     var plain: [String] = [], html: [String] = [], attachments: [String] = []
     walk(raw.replacingOccurrences(of: "\r\n", with: "\n"), depth: 0,
-         plain: &plain, html: &html, attachments: &attachments)
+         plain: &plain, html: &html, attachments: &attachments, keep: nil)
     var text = plain.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
     // Some senders put markup in the plain part.
     let markup = text.range(of: "<(html|body|div|table|td|span)\\b[^<>]*>",
@@ -35,7 +51,8 @@ public func parseMessage(_ data: Data) -> Body {
 }
 
 private func walk(_ part: String, depth: Int, plain: inout [String],
-                  html: inout [String], attachments: inout [String]) {
+                  html: inout [String], attachments: inout [String],
+                  keep: ((String, Data) -> Void)?) {
     let split = part.range(of: "\n\n")
     let head = String(part[..<(split?.lowerBound ?? part.endIndex)])
     let body = split.map { String(part[$0.upperBound...]) } ?? ""
@@ -51,10 +68,13 @@ private func walk(_ part: String, depth: Int, plain: inout [String],
             if piece.hasPrefix("--") { break }
             let start = piece.firstIndex(of: "\n").map { piece.index(after: $0) } ?? piece.endIndex
             walk(String(piece[start...]), depth: depth + 1,
-                 plain: &plain, html: &html, attachments: &attachments)
+                 plain: &plain, html: &html, attachments: &attachments, keep: keep)
         }
     } else if disposition.lowercased().hasPrefix("attachment") || !kind.hasPrefix("text/") {
-        if let name { attachments.append(decodeWords(name)) }
+        if let name {
+            attachments.append(decodeWords(name))
+            keep?(decodeWords(name), decodeTransfer(body, headers["content-transfer-encoding"] ?? ""))
+        }
     } else if kind == "text/plain" || kind == "text/html" {
         let bytes = decodeTransfer(body, headers["content-transfer-encoding"] ?? "")
         let text = decode(bytes, charset: parameter("charset", in: type))
@@ -62,6 +82,7 @@ private func walk(_ part: String, depth: Int, plain: inout [String],
         if kind == "text/plain" { plain.append(text) } else { html.append(text) }
     } else if let name {
         attachments.append(decodeWords(name))
+        keep?(decodeWords(name), decodeTransfer(body, headers["content-transfer-encoding"] ?? ""))
     }
 }
 
