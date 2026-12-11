@@ -1,7 +1,7 @@
 import Foundation
 import SQLite3
 
-public let appVersion = "0.2.0"
+public let appVersion = "0.3.0"
 
 public struct Message: Equatable, Sendable, Encodable {
     public var id: Int
