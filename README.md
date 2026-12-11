@@ -1,11 +1,34 @@
+```text
+    ┌─────────────────────────┐
+    │ ╲                     ╱ │     mailTerm
+    │   ╲                 ╱   │     your Mac's Mail, in the terminal
+    │     ╲_____________╱     │
+    │                         │     ◆ inbox   ▲ unread   ✦ files   ❖ hide
+    └─────────────────────────┘
+```
+
 # mailTerm
 
 Your macOS Mail in the terminal. The command is `mt`. No account setup: it reads
 what the Mail app has already downloaded.
 
+## Install
+
     brew install SOFTowaha/tap/mailterm
+
+That is all. Then:
+
     mt                    # your inbox
     mt ui                 # full-screen: click or press Enter to read
+    mt files 12345        # open an attachment right from the terminal
+
+If Homebrew says the tap is untrusted, run `brew trust SOFTowaha/tap` once, after
+reading the formula (`brew cat SOFTowaha/tap/mailterm`). For the newest unreleased
+changes, use `brew install --HEAD SOFTowaha/tap/mailterm`. Or build it yourself:
+`swift build -c release`, then copy `.build/release/mt` onto your `PATH`.
+
+`mt` needs Full Disk Access for your terminal app (System Settings > Privacy &
+Security) and nothing else: see Requirements below.
 
 ![Full-screen mode: your inbox with a coloured badge for the address each message was sent to](docs/cover.webp)
 
