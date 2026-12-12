@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import Testing
 @testable import MailTermCore
 
@@ -240,4 +241,46 @@ private func visible(_ text: String) -> String {
 
 @Test func symbolsReplaceColouredCircles() {
     #expect(defaultEmoji(for: ["a@x.com"]).values.allSatisfy { $0.unicodeScalars.allSatisfy { !$0.properties.isEmojiPresentation } })
+}
+
+@Test func hidesDeletedMessagesBeforeMailCatchesUp() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("mt-test-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let folder = root.appendingPathComponent("MailData")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    var db: OpaquePointer?
+    defer { sqlite3_close(db) }
+    #expect(sqlite3_open(folder.appendingPathComponent("Envelope Index").path, &db) == SQLITE_OK)
+    func run(_ sql: String) { #expect(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK) }
+    run("""
+        CREATE TABLE messages (global_message_id, date_received, subject_prefix, subject, sender, summary,
+                               read, flagged, deleted, mailbox);
+        CREATE TABLE mailboxes (url);
+        CREATE TABLE addresses (address, comment);
+        CREATE TABLE subjects (subject);
+        CREATE TABLE summaries (summary);
+        CREATE TABLE recipients (message, address, type, position);
+        CREATE TABLE labels (message_id, mailbox_id);
+        INSERT INTO mailboxes VALUES ('imap://A/INBOX');
+        INSERT INTO messages (ROWID, global_message_id, date_received, read, deleted, mailbox)
+            VALUES (1, 7, 100, 0, 0, 1), (2, 7, 100, 0, 0, 1);
+        """)
+    let store = try Store(root: root)
+    func listed() throws -> [Int] { try store.messages(Query()).messages.map(\.id) }
+    let removal = try #require(try store.removal(of: 2))
+    #expect(try listed() == [2])
+
+    let file = root.appendingPathComponent("deleted")
+    try Removal.save([removal], to: file)
+    store.removals = Removal.load(file)
+    // Mail drops the deleted row first; the other copy must not take its place.
+    run("DELETE FROM messages WHERE ROWID = 2")
+    #expect(try listed() == [])
+    // Restored from Trash, it arrives as a new row.
+    run("""
+        INSERT INTO messages (ROWID, global_message_id, date_received, read, deleted, mailbox)
+            VALUES (3, 7, 100, 0, 0, 1)
+        """)
+    #expect(try listed() == [3])
+    #expect(Removal.load(file, now: Date().addingTimeInterval(2 * 86400)).isEmpty)
 }

@@ -1,7 +1,7 @@
 import Foundation
 import SQLite3
 
-public let appVersion = "0.3.0"
+public let appVersion = "0.3.1"
 
 public struct Message: Equatable, Sendable, Encodable {
     public var id: Int
@@ -49,10 +49,40 @@ public struct Results: Sendable {
     public var partial = false
 }
 
+/// A message just moved to Trash. Mail updates its index late, and until then
+/// older copies of the message would still be listed.
+public struct Removal: Equatable, Sendable {
+    /// The message, whichever folder its copies sit in.
+    public var message: Int
+    /// The newest row at the time. Later rows, such as a restored copy, still show.
+    public var newestRow: Int
+    public var date: Date
+
+    /// Mail has caught up long before a day is out.
+    public static func load(_ file: URL, now: Date = Date()) -> [Removal] {
+        ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n").compactMap { line in
+            let fields = line.split(separator: " ").compactMap { Int($0) }
+            guard fields.count == 3 else { return nil }
+            let date = Date(timeIntervalSince1970: Double(fields[2]))
+            guard now.timeIntervalSince(date) < 86400 else { return nil }
+            return Removal(message: fields[0], newestRow: fields[1], date: date)
+        }
+    }
+
+    public static func save(_ removals: [Removal], to file: URL) throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        try removals.map { "\($0.message) \($0.newestRow) \(Int($0.date.timeIntervalSince1970))\n" }
+            .joined().write(to: file, atomically: true, encoding: .utf8)
+    }
+}
+
 /// Read-only access to Mail's "Envelope Index" database.
 public final class Store {
     private var db: OpaquePointer?
     private let root: URL
+    /// Left out of lists and searches.
+    public var removals: [Removal] = []
 
     public init(root: URL) throws {
         self.root = root
@@ -87,6 +117,9 @@ public final class Store {
         var conditions = ["m.deleted = 0"]
         var values: [String] = []
         if query.unreadOnly { conditions.append("m.read = 0") }
+        for removal in removals {
+            conditions.append("NOT (m.global_message_id = \(removal.message) AND m.ROWID <= \(removal.newestRow))")
+        }
         guard let search = query.search else {
             // Gmail keeps messages in All Mail and marks the inbox with a label.
             let inboxes = "SELECT ROWID FROM mailboxes WHERE lower(url) LIKE '%/inbox'"
@@ -179,6 +212,14 @@ public final class Store {
             ORDER BY m.date_received DESC LIMIT \(max(1, limit))
             """
         return try addressed(rows(sql, values))
+    }
+
+    /// What to remember so that message `id` stays out of lists. Ask before deleting.
+    public func removal(of id: Int) throws -> Removal? {
+        var found: Removal?
+        try each("SELECT global_message_id, (SELECT MAX(ROWID) FROM messages) FROM messages WHERE ROWID = \(id)",
+                 []) { found = Removal(message: $0.int(0), newestRow: $0.int(1), date: Date()) }
+        return found
     }
 
     public func message(id: Int) throws -> Message? {

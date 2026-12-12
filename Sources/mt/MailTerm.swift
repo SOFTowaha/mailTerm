@@ -295,6 +295,9 @@ struct MailTerm {
         }
         do {
             let store = try Store(root: root)
+            let removed = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Caches/mailTerm/deleted")
+            store.removals = Removal.load(removed)
             let config = configFolder.appendingPathComponent("badges")
             let all = badges(for: store.identities.all,
                              custom: customNames((try? String(contentsOf: config, encoding: .utf8)) ?? ""),
@@ -341,7 +344,13 @@ struct MailTerm {
                             failed = true
                             continue
                         }
+                        let removal = try store.removal(of: id)
                         _ = try deliver(Draft(), replyingTo: message, mode: "delete")
+                        if let removal {
+                            store.removals.append(removal)
+                            // Only the listing suffers if this cannot be written.
+                            try? Removal.save(store.removals, to: removed)
+                        }
                         print(style("✓ \(id) moved to Trash: ", theme["success"]) + sanitize(hidden(message, extra: extra).subject))
                     } catch {
                         FileHandle.standardError.write(Data("mt: \(id): \((error as? StoreError)?.message ?? "\(error)")\n".utf8))
